@@ -32,6 +32,9 @@ function noNativeAddons(): Plugin {
 export default defineConfig(({ command }) => ({
   server: { port: 3333 },
   resolve: { tsconfigPaths: true },
+  // The optimizer does not run the plugin above, and it crawls the server code too. Keep cpu-features
+  // out of it: its native build is deleted on install, so bundling it fails on a cold cache.
+  optimizeDeps: { exclude: ['cpu-features'] },
   // Bundle every dependency into the server build, so the Docker image needs no node_modules.
   // Dev keeps dependencies external: CommonJS packages such as react cannot run inside the dev SSR module runner.
   ssr: command === 'build' ? { noExternal: true } : {},
