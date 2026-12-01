@@ -29,11 +29,12 @@ function noNativeAddons(): Plugin {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   server: { port: 3333 },
   resolve: { tsconfigPaths: true },
   // Bundle every dependency into the server build, so the Docker image needs no node_modules.
-  ssr: { noExternal: true },
+  // Dev keeps dependencies external: CommonJS packages such as react cannot run inside the dev SSR module runner.
+  ssr: command === 'build' ? { noExternal: true } : {},
   define: { __POWVIEW_VERSION__: JSON.stringify(version) },
   // Vite leaves the server build unminified by default; minify it too, it ships in the image and the npm package.
   build: { minify: true },
@@ -47,4 +48,4 @@ export default defineConfig({
       presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })],
     }),
   ],
-})
+}))
