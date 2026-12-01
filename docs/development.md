@@ -145,6 +145,14 @@ The publish workflows run the same checks again. If one fails, nothing is publis
 
 The publish image workflow then creates the GitHub Release for the tag, titled `pow/view 0.1.1`, with notes generated from the merged pull requests and commits. If that release already exists, the job leaves it as it is. pow/view reads this release to show its update notice.
 
+Replace the generated notes with written ones, and put `Closes #123` in them for every issue the release solves:
+
+```bash
+gh release edit v0.1.11 --notes-file notes.md
+```
+
+Saving the notes triggers `.github/workflows/close-released-issues.yml`. It comments on each of those issues as `github-actions[bot]` and closes it as completed, so do not close them by hand. The hidden marker in the comment means a later edit does not post the same comment twice. The comments come from GitHub Actions; to use a named bot with its own avatar, create a GitHub App for the `powroom` organization, install it on this repository, and use an app token from `actions/create-github-app-token` in that workflow instead of `github.token`.
+
 To test the update notice without a real release, run a small local server that answers with release JSON (`tag_name`, `html_url`, `published_at`, `body`), and start pow/view with `POWVIEW_UPDATE_URL` set to that address. This variable is for local testing only. The build version comes from `package.json`, so the notice only appears when the test release has a higher version.
 
 After the first release only, make the package public. On GitHub, open **Packages > powview > Package settings** and set the visibility to **Public**. New packages are private, so nobody can pull them until you do this.

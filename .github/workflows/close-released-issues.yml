@@ -1,0 +1,119 @@
+# Comments on and closes the issues a release solves, using the release notes.
+#
+# Put a closing keyword in the release notes for each issue, for example:
+#   Closes #3
+# The publish image workflow creates the release with generated notes. When the written notes are
+# saved, this workflow runs and comments on every issue as github-actions[bot], then closes it.
+# The hidden marker in the comment keeps a later edit from posting the same comment twice.
+
+name: Close released issues
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.12
+        required: true
+      dry_run:
+        description: Only log what would happen
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: close-released-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const input = context.payload.inputs ?? {}
+            const dryRun = String(input.dry_run ?? 'false') === 'true'
+            const tag = context.payload.release?.tag_name ?? input.tag
+
+            if (!tag) {
+              core.setFailed('No release tag was given.')
+              return
+            }
+
+            let release = context.payload.release
+            if (!release) {
+              release = (await github.rest.repos.getReleaseByTag({ owner, repo, tag })).data
+            }
+
+            const body = release.body ?? ''
+            const found = body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi)
+            const numbers = [...new Set([...found].map((match) => Number(match[1])))]
+
+            if (numbers.length === 0) {
+              core.info(`No closing issue references in the notes for ${tag}.`)
+              return
+            }
+
+            const marker = `<!-- powview-release:${tag} -->`
+            const name = release.name || `pow/view ${tag.replace(/^v/, '')}`
+
+            for (const number of numbers) {
+              let issue
+              try {
+                issue = (await github.rest.issues.get({ owner, repo, issue_number: number })).data
+              } catch (error) {
+                core.warning(`#${number}: could not be read: ${error.message}`)
+                continue
+              }
+
+              if (issue.pull_request) {
+                core.info(`#${number} is a pull request, skipped.`)
+                continue
+              }
+
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: number,
+                per_page: 100,
+              })
+              if (comments.some((comment) => comment.body?.includes(marker))) {
+                core.info(`#${number} already has the ${tag} comment.`)
+                continue
+              }
+
+              const text = [
+                `### Solved in ${name}`,
+                '',
+                `This is now available in [${name}](${release.html_url}).`,
+                '',
+                'See the release notes for the details.',
+                '',
+                marker,
+              ].join('\n')
+
+              core.info(`${dryRun ? 'Would comment on' : 'Commenting on'} #${number}`)
+              if (!dryRun) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: number, body: text })
+              }
+
+              if (issue.state === 'open') {
+                core.info(`${dryRun ? 'Would close' : 'Closing'} #${number}`)
+                if (!dryRun) {
+                  await github.rest.issues.update({
+                    owner,
+                    repo,
+                    issue_number: number,
+                    state: 'closed',
+                    state_reason: 'completed',
+                  })
+                }
+              }
+            }
