@@ -7,6 +7,7 @@ For contributors: how to run pow/view from source, build and release it, check t
 - [Bun](https://bun.sh) 1.4.4, the same version as the Docker image.
 - A PostgreSQL database you can reach, or Docker for the demo database.
 - For backup and restore from source, the PostgreSQL 18 client tools (`psql`, `pg_dump`, `pg_restore`), or point `POWVIEW_PG_DUMP` and `POWVIEW_PG_BIN` to binaries you already have. See [Backup and restore](backup-restore.md).
+- Development runs on Linux or macOS. On Windows, run it inside WSL 2. See [Windows](#windows).
 
 ## Run from source
 
@@ -18,6 +19,19 @@ bun run dev          # http://localhost:3333
 The first time you open it, create an admin account. See [Login and admin account](configuration.md#login-and-admin-account).
 
 `bun install` runs a `postinstall` script that deletes the native builds of `ssh2` and `cpu-features`. pow/view does not use them. It uses the pure JavaScript code path instead.
+
+## Windows
+
+Development does not run in a native Windows shell:
+
+- The `postinstall` script uses `rm -rf`, which `cmd.exe` and PowerShell do not have. Without it, the native builds stay and the Vite dependency optimizer fails on `cpu-features`.
+- `bun run dev` starts Vite through Bun, and the server code uses Bun APIs such as `Bun.file` and `Bun.password`. Node and `npm` are not supported.
+
+Run it inside a WSL 2 distribution instead:
+
+- Install Bun in the distribution, then run `bun install` and `bun run dev` in a terminal there. See [bun.sh](https://bun.sh) for the install command.
+- Make sure PostgreSQL from the Windows side accepts connections from WSL, or run the demo database inside WSL.
+- Open http://localhost:3333 in your Windows browser. WSL forwards localhost to Windows, so the address works there too.
 
 ## Demo database
 

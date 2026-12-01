@@ -8,7 +8,7 @@
     "#/*": "./src/*"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "bun --bun vite dev",
     "build": "vite build && bun scripts/precompress.ts && bun run build:cli",
     "build:cli": "bun build cli/powview.ts --target bun --minify --outfile dist/cli/powview.js",
     "build:npm": "bun run build && bun build server.ts --target bun --minify --outfile start.js && bun scripts/pack-npm.ts",
