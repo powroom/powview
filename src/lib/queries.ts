@@ -25,6 +25,8 @@ import {
   rolePrivilegesFn,
 } from '@/api/explorer.functions'
 import type { Filter, Sort } from './types'
+import { isActiveJob, JOB_POLL_MS } from './jobs'
+import { fetchJob, fetchJobs } from './jobs-client'
 
 export const keys = {
   connections: () => ['connections'] as const,
@@ -80,6 +82,25 @@ export const tokensQuery = () =>
   queryOptions({
     queryKey: ['tokens'] as const,
     queryFn: () => listTokensFn(),
+  })
+
+/** Backups and restores. Polls only while one is uploading, queued or running. */
+export const jobsQuery = () =>
+  queryOptions({
+    queryKey: ['jobs'] as const,
+    queryFn: fetchJobs,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.some((job) => isActiveJob(job.status)) ? JOB_POLL_MS : false),
+  })
+
+/** One job, with its log, for the row that is open in the jobs panel. */
+export const jobQuery = (id: string | null) =>
+  queryOptions({
+    queryKey: ['jobs', id] as const,
+    queryFn: () => fetchJob(id ?? ''),
+    enabled: id !== null,
+    // An open log follows a running job; a finished one never changes again.
+    refetchInterval: (query) => (query.state.data && isActiveJob(query.state.data.status) ? JOB_POLL_MS : false),
   })
 
 export const databasesQuery = (connectionId: string) =>

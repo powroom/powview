@@ -1,40 +1,17 @@
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import type { Subprocess } from 'bun'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
-import {
-  RESTORE_FORMATS,
-  RESTORE_SNIFF_BYTES,
-  restoreFormatMismatch,
-  type RestoreFormat,
-  type RestoreResult,
-} from '@/lib/db-restore'
-import {
-  checkOrigin,
-  conninfo,
-  loadConnection,
-  locatePgDump,
-  pgClientEnv,
-  requireUser,
-  type DumpTarget,
-} from './dump.server'
+import { RESTORE_FORMATS, RESTORE_SNIFF_BYTES, restoreFormatMismatch, type RestoreFormat } from '@/lib/db-restore'
+import { conninfo, locatePgDump, pgClientEnv, type DumpTarget } from './dump.server'
+import { StderrTally } from './log-tail.server'
 import { query } from './pool.server'
-import { pgTarget } from './pg-target.server'
-import {
-  HttpError,
-  badRequest,
-  checkDeclaredSize,
-  envMegabytes,
-  errorToResponse,
-  fileTooLarge,
-  flagParam,
-  jsonResponse,
-} from './http/util.server'
+import { HttpError, badRequest, envMegabytes, fileTooLarge, flagParam } from './http/util.server'
+
+export { isErrorLine, StderrTally } from './log-tail.server'
 
 /**
  * Restore: a backup file (plain SQL, gzip SQL or pg_dump custom) is run into a database with
@@ -44,19 +21,15 @@ import {
 
 const DEFAULT_MAX_RESTORE_MB = 2048
 const MIB = 1024 * 1024
-/** lines of stderr returned in the response */
-const LOG_LINES = 60
-/** stderr kept in memory; the end is kept */
-const STDERR_CAP = 200_000
 /** PostgreSQL 17 is the first release that knows the transaction_timeout setting (17.0 is 170000) */
 const TRANSACTION_TIMEOUT_SINCE = 170000
 /** a header line longer than this is not a header line; keeps memory small for odd files */
 const MAX_HEADER_LINE = 64 * 1024
 const NEWLINE = 0x0a
 
-type PgTool = 'psql' | 'pg_restore'
+export type PgTool = 'psql' | 'pg_restore'
 
-interface RestoreParams {
+export interface RestoreParams {
   connection: string
   database: string
   format: RestoreFormat
@@ -66,7 +39,7 @@ interface RestoreParams {
   clean: boolean
 }
 
-interface RestorePlan {
+export interface RestorePlan {
   args: string[]
   env: Record<string, string>
 }
@@ -127,7 +100,7 @@ function missingToolMessage(tool: PgTool): string {
 }
 
 /** The path of a client program. A 501 when it is not installed. */
-function requireTool(name: PgTool): string {
+export function requireTool(name: PgTool): string {
   const binary = locatePgTool(name)
   if (!binary) throw new HttpError(501, 'pg_tools_missing', missingToolMessage(name))
   return binary
@@ -191,52 +164,6 @@ export function buildScriptRestorePlan(
 
   const env = pgClientEnv(target)
   return { dump: { args: dumpArgs, env }, psql: { args: psqlArgs, env } }
-}
-
-/** A line psql or pg_restore prints for an error. psql puts "psql:<file>:<line>: " in front of ERROR. */
-const ERROR_LINE = /^(?:psql:[^\n]*?:\d+: )?ERROR:|^pg_restore: error:|^psql: error:/
-
-export function isErrorLine(line: string): boolean {
-  return ERROR_LINE.test(line)
-}
-
-function lastLines(text: string, count: number): string {
-  const trimmed = text.replace(/\s+$/, '')
-  if (trimmed === '') return ''
-  return trimmed.split('\n').slice(-count).join('\n')
-}
-
-/**
- * Collects stderr as it streams in: counts error lines, keeps the end of the text for the log.
- * Several streams can be read at once; each keeps its own unfinished last line.
- */
-export class StderrTally {
-  errors = 0
-  private text = ''
-
-  async read(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
-    const decoder = new TextDecoder('utf-8')
-    let partial = ''
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const parts = (partial + decoder.decode(value, { stream: true })).split('\n')
-      partial = parts.pop() ?? ''
-      this.add(parts)
-    }
-    const last = partial + decoder.decode()
-    if (last !== '') this.add([last])
-  }
-
-  log(): string {
-    return lastLines(this.text, LOG_LINES)
-  }
-
-  private add(lines: string[]): void {
-    for (const line of lines) if (isErrorLine(line)) this.errors++
-    const block = lines.map((line) => `${line}\n`).join('')
-    this.text = (this.text + block).slice(-STDERR_CAP)
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +239,7 @@ export function predatesTransactionTimeout(versionNum: string | undefined): bool
 }
 
 /** Asks the target server for its version. If that fails, the server counts as 17 or newer. */
-async function targetPredatesTransactionTimeout(connectionId: string, database: string): Promise<boolean> {
+export async function targetPredatesTransactionTimeout(connectionId: string, database: string): Promise<boolean> {
   try {
     const rows = await query<{ server_version_num: string }>(connectionId, database, 'SHOW server_version_num')
     return predatesTransactionTimeout(rows[0]?.server_version_num)
@@ -331,12 +258,13 @@ async function targetPredatesTransactionTimeout(connectionId: string, database: 
  * `dropTimeout` removes the transaction_timeout line from a plain dump. Bytes are counted as they
  * arrive, so a missing or wrong Content-Length cannot exceed the limit.
  */
-async function receiveUpload(
+export async function receiveUpload(
   request: Request,
   file: string,
   format: RestoreFormat,
   limitMb: number,
   dropTimeout: boolean,
+  signal: AbortSignal,
 ): Promise<void> {
   if (!request.body) throw badRequest('The request has no file.')
   const limit = limitMb * MIB
@@ -369,9 +297,9 @@ async function receiveUpload(
   const sink = createWriteStream(file, { flags: 'wx', mode: 0o600 })
   const stages = [...(format === 'sql-gz' ? [createGunzip()] : []), ...(dropTimeout ? [dropTransactionTimeout()] : [])]
   try {
-    await pipeline([source, guard, ...stages, sink], { signal: request.signal })
+    await pipeline([source, guard, ...stages, sink], { signal })
   } catch (err) {
-    throw uploadError(err, request.signal)
+    throw uploadError(err, signal)
   }
 }
 
@@ -389,18 +317,33 @@ function uploadError(err: unknown, signal: AbortSignal): unknown {
 // Run
 // ---------------------------------------------------------------------------
 
-interface RunOutcome {
+export interface RestoreHooks {
+  signal: AbortSignal
+  /** The job's tally, so the jobs panel can read stderr while the tool runs. */
+  tally?: StderrTally
+  /** Registers a process, so the server can kill it when it exits without waiting for the event loop. */
+  onProc?: (proc: { kill(): void }) => void
+  onLine?: (line: string) => void
+}
+
+export interface RestoreOutcome {
   exitCode: number
   errors: number
   log: string
+  cancelled: boolean
 }
+
+/** One tool, or the pg_restore and psql pair used for a custom file on a server older than 17. */
+export type RestoreRunPlan = RestorePlan | { dump: RestorePlan; psql: RestorePlan }
 
 type Stdin = 'ignore' | ReadableStream<Uint8Array>
 
 /** Starts one tool with stderr piped. A tool that cannot start is a 500 with the reason. */
-function spawnTool(plan: RestorePlan, stdin: Stdin, stdout: 'ignore' | 'pipe') {
+function spawnTool(plan: RestorePlan, stdin: Stdin, stdout: 'ignore' | 'pipe', hooks: RestoreHooks) {
   try {
-    return Bun.spawn(plan.args, { env: plan.env, stdin, stdout, stderr: 'pipe' })
+    const proc = Bun.spawn(plan.args, { env: plan.env, stdin, stdout, stderr: 'pipe' })
+    hooks.onProc?.(proc)
+    return proc
   } catch (err) {
     throw new HttpError(
       500,
@@ -426,47 +369,47 @@ interface Child {
 
 /**
  * Reads the stderr of the started tools into one tally and waits for them. The exit code is the
- * last non-zero one in the list (for a script run that is psql's). A client that goes away stops
- * every tool, so an atomic restore rolls back.
+ * last non-zero one in the list (for a script run that is psql's). An abort stops every tool, so
+ * an atomic restore rolls back.
  */
-async function collect(children: Child[], signal: AbortSignal): Promise<RunOutcome> {
+async function collect(children: Child[], hooks: RestoreHooks): Promise<RestoreOutcome> {
   const kill = () => {
     for (const child of children) stop(child.proc)
-    // a grandchild that inherited stderr must not hold the response open
+    // a grandchild that inherited stderr must not hold the reader open
     for (const child of children) void child.stderr.cancel().catch(() => {})
   }
-  signal.addEventListener('abort', kill, { once: true })
+  hooks.signal.addEventListener('abort', kill, { once: true })
+  if (hooks.signal.aborted) kill()
   try {
-    const tally = new StderrTally()
-    await Promise.all(children.map((child) => tally.read(child.stderr)))
+    const tally = hooks.tally ?? new StderrTally()
+    await Promise.all(children.map((child) => tally.read(child.stderr, hooks.onLine)))
     const codes = await Promise.all(children.map((child) => child.proc.exited))
-    if (signal.aborted) throw new HttpError(400, 'aborted', 'The restore was cancelled.')
     const exitCode = codes.reduce((code, next) => (next === 0 ? code : next), 0)
-    return { exitCode, errors: tally.errors, log: tally.log() }
+    return { exitCode, errors: tally.errors, log: tally.log(), cancelled: hooks.signal.aborted }
   } finally {
-    signal.removeEventListener('abort', kill)
+    hooks.signal.removeEventListener('abort', kill)
   }
 }
 
 /** Runs one tool. */
-async function runTool(plan: RestorePlan, signal: AbortSignal): Promise<RunOutcome> {
+async function runTool(plan: RestorePlan, hooks: RestoreHooks): Promise<RestoreOutcome> {
   // stdout is ignored: psql prints the result rows of the dump's SELECT statements there
-  const proc = spawnTool(plan, 'ignore', 'ignore')
-  return collect([{ proc, stderr: proc.stderr.getReader() }], signal)
+  const proc = spawnTool(plan, 'ignore', 'ignore', hooks)
+  return collect([{ proc, stderr: proc.stderr.getReader() }], hooks)
 }
 
 /**
  * Runs a custom file on a server older than 17: pg_restore writes the script, the header filter
  * drops the transaction_timeout line, and psql runs what comes out.
  */
-async function runScript(plan: { dump: RestorePlan; psql: RestorePlan }, signal: AbortSignal): Promise<RunOutcome> {
-  const dump = spawnTool(plan.dump, 'ignore', 'pipe')
+async function runScript(plan: { dump: RestorePlan; psql: RestorePlan }, hooks: RestoreHooks): Promise<RestoreOutcome> {
+  const dump = spawnTool(plan.dump, 'ignore', 'pipe', hooks)
   let psql: ReturnType<typeof spawnTool>
   try {
     const script = Readable.fromWeb(dump.stdout as unknown as WebReadableStream<Uint8Array>).pipe(
       dropTransactionTimeout(),
     )
-    psql = spawnTool(plan.psql, Readable.toWeb(script) as unknown as ReadableStream<Uint8Array>, 'ignore')
+    psql = spawnTool(plan.psql, Readable.toWeb(script) as unknown as ReadableStream<Uint8Array>, 'ignore', hooks)
   } catch (err) {
     stop(dump)
     throw err
@@ -478,63 +421,13 @@ async function runScript(plan: { dump: RestorePlan; psql: RestorePlan }, signal:
       { proc: dump, stderr: dump.stderr.getReader() },
       { proc: psql, stderr: psql.stderr.getReader() },
     ],
-    signal,
+    hooks,
   )
 }
 
-/** 200 when the tool exited 0. Otherwise 422 with the same fields and an error message. */
-export function restoreResponse(atomic: boolean, outcome: RunOutcome): Response {
-  const body: RestoreResult = {
-    ok: outcome.exitCode === 0,
-    exitCode: outcome.exitCode,
-    errors: outcome.errors,
-    log: outcome.log,
-  }
-  const headers = { 'Cache-Control': 'no-store' }
-  if (outcome.exitCode === 0) return jsonResponse(body, 200, headers)
-  const message = atomic
-    ? 'The restore stopped with an error. Nothing was changed.'
-    : 'The restore finished with errors.'
-  return Response.json({ ...body, error: { code: 'restore_failed', message } }, { status: 422, headers })
-}
-
-// ---------------------------------------------------------------------------
-// HTTP
-// ---------------------------------------------------------------------------
-
-/** POST /api/import/restore: the query string says where, the body is the backup file. */
-export async function handleRestore(request: Request): Promise<Response> {
-  try {
-    await requireUser(request, 'restore a database', 'Restore is for signed-in users only. API tokens cannot restore.')
-    checkOrigin(request)
-    const req = parseRestoreParams(new URL(request.url).searchParams)
-    const conn = await loadConnection(req.connection)
-    if (conn.readOnly) throw new HttpError(403, 'read_only', 'This connection is read-only.')
-    const limitMb = restoreLimitMb()
-    checkDeclaredSize(request, limitMb, 'POWVIEW_MAX_RESTORE_MB')
-    const legacy = await targetPredatesTransactionTimeout(conn.id, req.database)
-    const binary = requireTool(toolFor(req.format))
-    // a custom file on an older server goes through psql, which reads pg_restore's script
-    const psql = legacy && req.format === 'custom' ? requireTool('psql') : undefined
-
-    // a fresh directory per restore: the file never has a name the client chose
-    const dir = await mkdtemp(join(tmpdir(), 'powview-restore-'))
-    try {
-      const file = join(dir, req.format === 'custom' ? 'dump.dump' : 'dump.sql')
-      await receiveUpload(request, file, req.format, limitMb, legacy && req.format !== 'custom')
-      const target = await pgTarget(conn, req.database)
-      const outcome = psql
-        ? await runScript(buildScriptRestorePlan(binary, psql, target, req, file), request.signal)
-        : await runTool(buildRestorePlan(binary, target, req, file), request.signal)
-      // psql prefixes errors with its input path (a temp file here): show just the line number
-      outcome.log = tidyLog(outcome.log, file)
-      return restoreResponse(req.atomic, outcome)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  } catch (err) {
-    return errorToResponse(err)
-  }
+/** Runs a restore. The job store decides what the result means; nothing is written to HTTP here. */
+export function runRestore(plan: RestoreRunPlan, hooks: RestoreHooks): Promise<RestoreOutcome> {
+  return 'dump' in plan ? runScript(plan, hooks) : runTool(plan, hooks)
 }
 
 /**

@@ -9,14 +9,20 @@ import { rm } from 'node:fs/promises'
 import {
   EXPORT_CONTENTS,
   EXPORT_FORMATS,
-  PG_DUMP_MISSING_MESSAGE,
-  databaseExportUrl,
   exportExtension,
   type ExportContent,
   type ExportFormat,
-  type PgDumpStatus,
 } from '../src/lib/db-export'
-import { RESTORE_SNIFF_BYTES, detectRestoreFormat, restoreUrl, type RestoreResult } from '../src/lib/db-restore'
+import { RESTORE_SNIFF_BYTES, detectRestoreFormat, restoreUrl } from '../src/lib/db-restore'
+import {
+  EXPORT_JOB_PATH,
+  JOB_STATUS_LABELS,
+  isActiveJob,
+  jobDownloadPath,
+  jobPath,
+  type Job,
+  type JobSummary,
+} from '../src/lib/jobs'
 import { TABLE_EXPORT_FORMATS } from '../src/lib/table-export'
 import { expiryStatus } from '../src/lib/token-expiry'
 import type {
@@ -29,7 +35,7 @@ import type {
   TestConnectionResult,
 } from '../src/lib/types'
 
-type RestoreReply = Partial<RestoreResult> & { error?: { message?: string } }
+type RestoreReply = { job?: JobSummary; error?: { message?: string } }
 
 // ---------------------------------------------------------------------------
 // Types of responses the CLI reads (the server-side types are not importable)
@@ -816,6 +822,39 @@ function parseTableArg(item: string): { schema: string; name: string } {
   }
 }
 
+/** Shows a job's progress on stderr and returns it when it finishes. */
+async function waitForJob(start: JobSummary, label: string): Promise<Job> {
+  let job: Job = start
+  let detail: Job | null = null
+  let last = ''
+  const show = () => {
+    const parts = [label, JOB_STATUS_LABELS[job.status]]
+    if (job.bytes) parts.push(formatBytes(job.bytes))
+    if (job.errors) parts.push(`${job.errors} ${job.errors === 1 ? 'error' : 'errors'}`)
+    const text = parts.join(' · ')
+    // On a terminal the bytes update in place; in a log, only a new status deserves a line.
+    const key = process.stderr.isTTY ? text : job.status
+    if (key === last) return
+    last = key
+    if (process.stderr.isTTY) process.stderr.write(`\r${text}\x1b[K`)
+    else printError(text)
+  }
+  show()
+  while (isActiveJob(job.status)) {
+    await Bun.sleep(750)
+    const answer = await api<{ job: Job }>('GET', jobPath(job.id), { auth: 'local' })
+    job = answer.job
+    detail = job
+    show()
+  }
+  if (process.stderr.isTTY) process.stderr.write('\n')
+  if (!detail) {
+    const answer = await api<{ job: Job }>('GET', jobPath(job.id), { auth: 'local' })
+    detail = answer.job
+  }
+  return detail
+}
+
 async function cmdDump(args: string[]): Promise<void> {
   const p = parseArgs(args, {
     database: 'value',
@@ -845,22 +884,31 @@ async function cmdDump(args: string[]): Promise<void> {
   const found = await findConnectionRow(conn, 'local')
   const database = str(p, 'database') ?? found.database
 
-  const status = await api<PgDumpStatus>('GET', '/api/export/database/status', { auth: 'local' })
-  if (!status.available) throw new Error(PG_DUMP_MISSING_MESSAGE)
-
   const output =
     str(p, 'output') ?? `${safeFileBase(database)}-${fileStamp()}.${exportExtension(format as ExportFormat)}`
-  const path = databaseExportUrl({
-    connection: found.id,
-    database,
-    content: content as ExportContent,
-    format: format as ExportFormat,
-    schemas,
-    tables,
+
+  const created = await api<{ job: JobSummary }>('POST', EXPORT_JOB_PATH, {
+    auth: 'local',
+    body: {
+      connection: found.id,
+      database,
+      content: content as ExportContent,
+      format: format as ExportFormat,
+      ...(schemas.length ? { schemas } : {}),
+      ...(tables.length ? { tables } : {}),
+    },
   })
-  const res = await openDownload(path)
+  const job = await waitForJob(created.job, `Backing up ${database}`)
+  if (job.status !== 'done') {
+    for (const line of (job.log ?? '').split('\n')) if (line !== '') printError(line)
+    throw new Error(job.message ?? 'The backup failed.')
+  }
+
+  const res = await openDownload(jobDownloadPath(job.id))
   const bytes = await saveBody(res, output)
   if (output !== '-') printError(`Saved ${output} (${formatBytes(bytes)})`)
+  // The file is on this machine now; remove the copy on the server.
+  await api('DELETE', jobPath(job.id), { auth: 'local' }).catch(() => {})
 }
 
 /**
@@ -899,11 +947,15 @@ async function cmdRestore(args: string[]): Promise<void> {
   } catch {
     // not JSON: the error text is reported below
   }
-  // the tool's log comes first, so the reason is above the error line
-  for (const line of (body.log ?? '').split('\n')) if (line !== '') printError(line)
   if (!res.ok) throw new Error(body.error?.message ?? errorMessage({ status: res.status, text }))
+  if (!body.job) throw new Error('pow/view did not return a restore job.')
 
-  const errors = body.errors ?? 0
+  const job = await waitForJob(body.job, `Restoring ${database}`)
+  // the tool's log comes first, so the reason is above the error line
+  for (const line of (job.log ?? '').split('\n')) if (line !== '') printError(line)
+  if (job.status !== 'done') throw new Error(job.message ?? 'The restore failed.')
+
+  const errors = job.errors ?? 0
   if (errors > 0) {
     process.exitCode = 1
     printError(`Restore finished with ${errors} ${errors === 1 ? 'error' : 'errors'}.`)

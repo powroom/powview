@@ -12,7 +12,7 @@ npx powview --yes    # installs Bun without asking, for scripts
 ```
 
 - pow/view runs on [Bun](https://bun.sh). If Bun is missing or older than 1.4.4, `powview` says so and asks whether to install Bun 1.4.4. That copy goes only into `~/.powview/runtime`. Nothing else on your computer changes. Answer `n` to install Bun yourself from https://bun.sh instead. Without a terminal, `powview` installs Bun only when you pass `--yes`.
-- Your connections, account, tokens, and logs are kept in `~/.powview`. Change the folder with `--data-dir <path>` or `POWVIEW_DATA_DIR`.
+- Your connections, account, tokens, logs, and the files of running backups and restores are kept in `~/.powview`. Change the folder with `--data-dir <path>` or `POWVIEW_DATA_DIR`.
 - Options: `--port <n>`, `--host <address>`, `--data-dir <path>`, `--no-open` (do not open the browser), and `-y` or `--yes`. Run `powview --help` for the list.
 - Other commands, such as `powview status` or `powview dump`, use the admin CLI. Run `powview help` to see them.
 

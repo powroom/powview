@@ -13,7 +13,6 @@ export function exportExtension(format: ExportFormat): 'sql' | 'sql.gz' | 'dump'
   return 'sql'
 }
 
-const EXPORT_PATH = '/api/export/database'
 export const EXPORT_STATUS_PATH = '/api/export/database/status'
 
 export const PG_DUMP_MISSING_MESSAGE =
@@ -35,17 +34,4 @@ export interface DatabaseExportRequest {
   schemas?: string[]
   /** individual tables; exclusive with `schemas` */
   tables?: { schema: string; name: string }[]
-}
-
-/** The download URL for a request. Lists are comma separated, as the route expects. */
-export function databaseExportUrl(req: DatabaseExportRequest): string {
-  const params = new URLSearchParams({
-    connection: req.connection,
-    database: req.database,
-    content: req.content,
-    format: req.format,
-  })
-  if (req.schemas?.length) params.set('schemas', req.schemas.join(','))
-  if (req.tables?.length) params.set('tables', req.tables.map((t) => `${t.schema}.${t.name}`).join(','))
-  return `${EXPORT_PATH}?${params.toString()}`
 }

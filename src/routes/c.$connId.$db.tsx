@@ -5,6 +5,7 @@ import {
   BotIcon,
   EllipsisVerticalIcon,
   KeyboardIcon,
+  ListChecksIcon,
   PlugZapIcon,
   SearchIcon,
   SettingsIcon,
@@ -38,8 +39,17 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/s
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { modKey, useHotkey } from '@/hooks/use-hotkey'
-import { connectionQuery, connectionsQuery, databasesQuery, schemasQuery, serverInfoQuery } from '@/lib/queries'
+import {
+  connectionQuery,
+  connectionsQuery,
+  databasesQuery,
+  jobsQuery,
+  schemasQuery,
+  serverInfoQuery,
+} from '@/lib/queries'
 import { useAiAccessDialog } from '@/lib/ai-access-dialog'
+import { isActiveJob } from '@/lib/jobs'
+import { useJobsDialog } from '@/lib/jobs-dialog'
 import { useAppStore } from '@/lib/store'
 import type { ConnectionInfo } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -150,6 +160,9 @@ function WorkspaceHeader({
   const matchRoute = useMatchRoute()
   const openSqlTab = useAppStore((s) => s.openSqlTab)
   const setAiAccessOpen = useAiAccessDialog((s) => s.setOpen)
+  const setJobsOpen = useJobsDialog((s) => s.setOpen)
+  const { data: jobs } = useQuery(jobsQuery())
+  const runningJobs = jobs?.filter((job) => isActiveJob(job.status)).length ?? 0
   const params = useParams({ strict: false }) as { schema?: string; table?: string }
   const onSql = Boolean(matchRoute({ to: '/c/$connId/$db/sql', fuzzy: true }))
   const onDiagram = Boolean(matchRoute({ to: '/c/$connId/$db/diagram', fuzzy: true }))
@@ -278,6 +291,27 @@ function WorkspaceHeader({
         <TooltipTrigger
           render={
             <Button
+              aria-label={runningJobs > 0 ? `Jobs (${runningJobs} running)` : 'Jobs'}
+              className="relative max-sm:hidden"
+              onClick={() => setJobsOpen(true)}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <ListChecksIcon />
+          {runningJobs > 0 && (
+            <span className="absolute -end-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary font-medium text-[9px] text-primary-foreground">
+              {runningJobs > 9 ? '9+' : runningJobs}
+            </span>
+          )}
+        </TooltipTrigger>
+        <TooltipPopup>Jobs</TooltipPopup>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
               aria-label="AI access"
               className="max-sm:hidden"
               onClick={() => setAiAccessOpen(true)}
@@ -318,6 +352,10 @@ function WorkspaceHeader({
           <MenuItem onClick={() => setAiAccessOpen(true)}>
             <BotIcon aria-hidden="true" />
             AI access
+          </MenuItem>
+          <MenuItem onClick={() => setJobsOpen(true)}>
+            <ListChecksIcon aria-hidden="true" />
+            Jobs
           </MenuItem>
           <MenuItem onClick={onShowSettings}>
             <SettingsIcon aria-hidden="true" />

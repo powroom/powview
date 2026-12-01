@@ -13,7 +13,6 @@ import {
   parseRestoreParams,
   predatesTransactionTimeout,
   restoreLimitMb,
-  restoreResponse,
   toolFor,
 } from './restore.server'
 
@@ -337,34 +336,6 @@ describe('error counting', () => {
     await tally.read(streamOf())
     expect(tally.log()).toBe('')
     expect(tally.errors).toBe(0)
-  })
-})
-
-describe('response shape', () => {
-  test('exit 0 is 200 even when errors were counted (not all or nothing)', async () => {
-    const res = restoreResponse(false, { exitCode: 0, errors: 2, log: 'ERROR:  x' })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, exitCode: 0, errors: 2, log: 'ERROR:  x' })
-  })
-
-  test('a failed atomic run is 422 with the rollback message', async () => {
-    const res = restoreResponse(true, { exitCode: 3, errors: 1, log: 'psql:x:1: ERROR:  boom' })
-    expect(res.status).toBe(422)
-    const body = (await res.json()) as Record<string, unknown>
-    expect(body.ok).toBe(false)
-    expect(body.log).toBe('psql:x:1: ERROR:  boom')
-    expect(body.error).toEqual({
-      code: 'restore_failed',
-      message: 'The restore stopped with an error. Nothing was changed.',
-    })
-  })
-
-  test('a failed run that is not atomic says it finished with errors', async () => {
-    const res = restoreResponse(false, { exitCode: 1, errors: 3, log: '' })
-    expect(res.status).toBe(422)
-    const body = (await res.json()) as { error: { message: string }; log: string }
-    expect(body.error.message).toBe('The restore finished with errors.')
-    expect(body.log).toBe('')
   })
 })
 

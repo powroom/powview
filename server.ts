@@ -22,6 +22,7 @@ import {
   notFoundResponse,
   serveAsset,
 } from '#/lib/static-assets'
+import { JOBS_STOP } from '#/lib/jobs'
 import { parsePort } from '#/lib/port'
 
 const port = parsePort(process.env.PORT)
@@ -128,5 +129,22 @@ const server = Bun.serve({
   routes,
   fetch: handle,
 })
+
+/**
+ * On a stop signal, kill any child process a job is running before the server exits. The hook is
+ * registered by the jobs store, which lives in the app bundle (a separate module instance).
+ */
+let stopping = false
+function stopServer(): void {
+  if (stopping) return
+  stopping = true
+  const stopJobs = (globalThis as unknown as Record<symbol, (() => void) | undefined>)[JOBS_STOP]
+  stopJobs?.()
+  server.stop(true)
+  // A child that inherited a pipe can keep the event loop alive; the jobs are already killed.
+  setTimeout(() => process.exit(0), 250)
+}
+process.once('SIGTERM', stopServer)
+process.once('SIGINT', stopServer)
 
 console.log(`pow/view running at http://${server.hostname}:${server.port}`)

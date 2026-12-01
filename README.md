@@ -65,7 +65,7 @@ Click **Add connection**, then paste a connection URL, such as `postgresql://use
 
 **Import, export, and backup**
 
-- Import a CSV file. Export a page or a whole table to CSV, JSON, or SQL INSERT. Back up a database, and restore it from a backup file. See [Backup and restore](docs/backup-restore.md).
+- Import a CSV file. Export a page or a whole table to CSV, JSON, or SQL INSERT. Back up a database, and restore it from a backup file. Backups and restores run in the background, so you can close the page and check Jobs later. See [Backup and restore](docs/backup-restore.md).
 
 **Other**
 

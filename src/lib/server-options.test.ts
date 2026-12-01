@@ -48,8 +48,15 @@ describe('requestBodyLimitBytes', () => {
 })
 
 describe('isLongRunningPath', () => {
-  test('uploads and exports get no idle timeout', () => {
-    for (const p of ['/api/import/csv', '/api/import/restore', '/api/export/database', '/api/export/table']) {
+  test('uploads, downloads and jobs get no idle timeout', () => {
+    for (const p of [
+      '/api/import/csv',
+      '/api/import/restore',
+      '/api/export/database',
+      '/api/export/table',
+      '/api/jobs',
+      '/api/jobs/11111111-1111-4111-8111-111111111111/download',
+    ]) {
       expect(isLongRunningPath(p)).toBe(true)
     }
     expect(isLongRunningPath('/api/export/database/status')).toBe(true)

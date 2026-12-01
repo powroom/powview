@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -22,13 +22,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   EXPORT_STATUS_PATH,
   PG_DUMP_MISSING_MESSAGE,
-  databaseExportUrl,
   type DatabaseExportRequest,
   type ExportContent,
   type ExportFormat,
   type PgDumpStatus,
 } from '@/lib/db-export'
 import { useExportDatabaseDialog } from '@/lib/export-database-dialog'
+import { createExportJob } from '@/lib/jobs-client'
 import { allRelationsQuery, schemasQuery } from '@/lib/queries'
 import type { RelationInfo } from '@/lib/types'
 import { relationKindLabel } from '@/lib/format'
@@ -87,6 +87,9 @@ function ExportForm({
   const [scope, setScope] = useState<Scope>('database')
   const [format, setFormat] = useState<ExportFormat>('sql')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [starting, setStarting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const status = useQuery({
     queryKey: ['export-database', 'status'],
@@ -148,23 +151,30 @@ function ExportForm({
     })
   }
 
-  function startExport() {
+  async function startExport() {
+    if (!canExport || starting) return
+    setStarting(true)
+    setExportError(null)
     const req: DatabaseExportRequest = { connection: connectionId, database, content, format }
     if (choosing) {
       if (plan.mode === 'schemas') req.schemas = plan.schemas
       else req.tables = plan.tables
     }
-    const link = document.createElement('a')
-    link.href = databaseExportUrl(req)
-    // A new tab: a download closes it by itself, and an error shows as text without leaving this page.
-    link.target = '_blank'
-    link.rel = 'noopener'
-    link.hidden = true
-    document.body.append(link)
-    link.click()
-    link.remove()
+    try {
+      await createExportJob(req)
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Could not start the backup.')
+      setStarting(false)
+      return
+    }
+    toastManager.add({
+      type: 'info',
+      title: 'Backup started',
+      description: 'It runs in the background. Download it from Jobs when it finishes.',
+    })
+    void queryClient.invalidateQueries({ queryKey: ['jobs'] })
+    setStarting(false)
     onDone()
-    toastManager.add({ type: 'info', title: 'Export started. Large databases can take a while.' })
   }
 
   return (
@@ -172,8 +182,8 @@ function ExportForm({
       <DialogHeader>
         <DialogTitle>Export database</DialogTitle>
         <DialogDescription>
-          Download a backup of <span className="font-medium text-foreground">{database}</span>. Nothing on the server
-          changes.
+          Back up <span className="font-medium text-foreground">{database}</span> without keeping this dialog open.
+          Nothing in the database changes.
         </DialogDescription>
       </DialogHeader>
 
@@ -302,6 +312,12 @@ function ExportForm({
           </RadioGroup>
           <p className="text-muted-foreground text-xs">{restore}</p>
         </fieldset>
+
+        {exportError && (
+          <Alert variant="error">
+            <AlertDescription>{exportError}</AlertDescription>
+          </Alert>
+        )}
       </DialogPanel>
 
       <DialogFooter>
@@ -309,7 +325,7 @@ function ExportForm({
         <span className="min-h-4 self-center text-muted-foreground text-xs sm:me-auto">
           {available && status.data?.version ? `pg_dump ${status.data.version}` : ''}
         </span>
-        <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button disabled={starting} variant="ghost" />}>Cancel</DialogClose>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -317,7 +333,7 @@ function ExportForm({
               <span className="inline-flex" />
             }
           >
-            <Button disabled={!canExport} onClick={startExport}>
+            <Button disabled={!canExport} loading={starting} onClick={() => void startExport()}>
               <DownloadIcon aria-hidden="true" />
               Export
             </Button>

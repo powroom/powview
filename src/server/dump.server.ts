@@ -1,9 +1,12 @@
+import { createWriteStream } from 'node:fs'
+import { Readable, Transform } from 'node:stream'
+import type { ReadableStream as WebReadableStream } from 'node:stream/web'
+import { pipeline } from 'node:stream/promises'
 import { redactSecrets } from '@/lib/redact'
 import type { ConnectionConfig, SslMode } from '@/lib/types'
 import {
   EXPORT_CONTENTS,
   EXPORT_FORMATS,
-  PG_DUMP_MISSING_MESSAGE,
   exportExtension,
   type DatabaseExportRequest,
   type ExportContent,
@@ -12,14 +15,13 @@ import {
 } from '@/lib/db-export'
 import { authenticate } from './access.server'
 import { SESSION_COOKIE } from './auth.server'
-import { pgTarget } from './pg-target.server'
 import { listConnections } from './store.server'
 import { HttpError, badRequest, errorToResponse, guardOrigin, jsonResponse, readCookie } from './http/util.server'
+import { StderrTally } from './log-tail.server'
 
 /**
- * Database export: runs pg_dump and streams its output to the browser. The route is a
- * thin wrapper; everything else lives here. Arguments are always an array (never a shell
- * string) and the password only ever travels in PGPASSWORD.
+ * Database export: runs pg_dump into a file owned by a background job. Arguments are always an
+ * array (never a shell string) and the password only ever travels in PGPASSWORD.
  */
 
 const MAX_LIST_ITEMS = 1000
@@ -41,7 +43,7 @@ export interface DumpTarget {
   tlsHost?: string
 }
 
-interface DumpPlan {
+export interface DumpPlan {
   args: string[]
   env: Record<string, string>
 }
@@ -241,24 +243,8 @@ export async function loadConnection(id: string): Promise<ConnectionConfig> {
   return conn
 }
 
-const EXPORT_SIGN_IN = 'export a database'
-const EXPORT_TOKENS = 'Database exports are for signed-in users only. API tokens cannot export.'
-
-/** GET /api/export/database: the dump as a download. */
-export async function handleDatabaseExport(request: Request): Promise<Response> {
-  try {
-    await requireUser(request, EXPORT_SIGN_IN, EXPORT_TOKENS)
-    checkOrigin(request)
-    const req = parseExportParams(new URL(request.url).searchParams)
-    const conn = await loadConnection(req.connection)
-    const pgDump = locatePgDump()
-    if (!pgDump) throw new HttpError(501, 'pg_dump_missing', PG_DUMP_MISSING_MESSAGE)
-    const plan = buildDumpPlan(pgDump, await pgTarget(conn, req.database), req)
-    return await streamDump(plan, request.signal, exportFilename(req.database, req.format), req.format)
-  } catch (err) {
-    return errorToResponse(err)
-  }
-}
+export const EXPORT_SIGN_IN = 'export a database'
+export const EXPORT_TOKENS = 'Database exports are for signed-in users only. API tokens cannot export.'
 
 /** GET /api/export/database/status: whether pg_dump is available, and its version. */
 export async function handleDatabaseExportStatus(request: Request): Promise<Response> {
@@ -273,11 +259,6 @@ export async function handleDatabaseExportStatus(request: Request): Promise<Resp
   }
 }
 
-/** The end of pg_dump's stderr for an error message. Secrets are hidden before the cut, so none is half shown. */
-function lastLines(text: string, secrets: readonly (string | undefined)[]): string {
-  return redactSecrets(text, secrets).trim().split('\n').slice(-8).join('\n').slice(-1000)
-}
-
 function spawnDump(plan: DumpPlan) {
   try {
     return Bun.spawn(plan.args, { env: plan.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
@@ -290,19 +271,33 @@ function spawnDump(plan: DumpPlan) {
   }
 }
 
+export interface DumpHooks {
+  signal: AbortSignal
+  /** The job's tally, so the jobs panel can read stderr while pg_dump runs. */
+  tally?: StderrTally
+  /** Registers the process, so the server can kill it when it exits without waiting for the event loop. */
+  onProc?: (proc: { kill(): void }) => void
+  onBytes?: (bytes: number) => void
+  onLine?: (line: string) => void
+}
+
+export interface DumpOutcome {
+  exitCode: number
+  bytes: number
+  log: string
+  cancelled: boolean
+}
+
 /**
- * Starts pg_dump and streams its stdout. If it fails before writing anything, the response is
- * a 500 with the end of stderr. If it fails later, the stream ends and stderr goes to the log.
- * A client that goes away (abort or cancel) kills the process.
+ * Runs pg_dump and writes its stdout to `file`. Nothing is sent to HTTP here: the job owns the file
+ * and the process, so closing the browser does not stop the dump. The caller removes the file when
+ * the job is cancelled or fails.
  */
-async function streamDump(
-  plan: DumpPlan,
-  signal: AbortSignal,
-  filename: string,
-  format: ExportFormat,
-): Promise<Response> {
+export async function runDump(plan: DumpPlan, file: string, hooks: DumpHooks): Promise<DumpOutcome> {
   const proc = spawnDump(plan)
-  const stderr = new Response(proc.stderr).text().catch(() => '')
+  hooks.onProc?.(proc)
+  const tally = hooks.tally ?? new StderrTally()
+  const stderrDone = tally.read(proc.stderr.getReader(), hooks.onLine)
   const kill = () => {
     try {
       proc.kill()
@@ -310,92 +305,39 @@ async function streamDump(
       // already exited
     }
   }
-  let cancelled = false
-  const abort = () => {
-    cancelled = true
-    kill()
-  }
-  signal.addEventListener('abort', abort, { once: true })
+  hooks.signal.addEventListener('abort', kill, { once: true })
+  if (hooks.signal.aborted) kill()
 
-  const reader = proc.stdout.getReader()
-  let first: Uint8Array | undefined
-  let finished = false
-  try {
-    const chunk = await reader.read()
-    if (chunk.done) finished = true
-    else first = chunk.value
-  } catch {
-    kill()
-    finished = true
-  }
-
-  if (finished) {
-    signal.removeEventListener('abort', abort)
-    const code = await proc.exited
-    const message = await stderr
-    if (code !== 0) {
-      throw new HttpError(
-        500,
-        'pg_dump_failed',
-        `pg_dump failed (exit ${code}).\n${lastLines(message, [plan.env.PGPASSWORD])}`,
-      )
-    }
-    return new Response(null, { status: 200, headers: downloadHeaders(filename, format) })
-  }
-
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const send = (fn: () => void) => {
-        try {
-          fn()
-        } catch {
-          // the stream was cancelled meanwhile
-        }
-      }
-      if (first) {
-        const chunk = first
-        first = undefined
-        send(() => controller.enqueue(chunk))
-        return
-      }
-      try {
-        const next = await reader.read()
-        if (next.done) {
-          signal.removeEventListener('abort', abort)
-          const code = await proc.exited
-          if (code !== 0 && !cancelled) {
-            console.error(
-              `[powview] database export failed after the download started (pg_dump exit ${code}):\n${lastLines(await stderr, [plan.env.PGPASSWORD])}`,
-            )
-          }
-          send(() => controller.close())
-          return
-        }
-        send(() => controller.enqueue(next.value))
-      } catch (err) {
-        console.error('[powview] database export stream failed:', err)
-        kill()
-        send(() => controller.close())
-      }
-    },
-    cancel() {
-      cancelled = true
-      signal.removeEventListener('abort', abort)
-      kill()
+  let bytes = 0
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      bytes += chunk.byteLength
+      hooks.onBytes?.(bytes)
+      callback(null, chunk)
     },
   })
-  return new Response(body, { status: 200, headers: downloadHeaders(filename, format) })
-}
 
-function downloadHeaders(filename: string, format: ExportFormat): Record<string, string> {
-  let contentType: string
-  if (format === 'custom') contentType = 'application/octet-stream'
-  else if (format === 'sql-gz') contentType = 'application/gzip'
-  else contentType = 'application/sql; charset=utf-8'
-  return {
-    'Content-Type': contentType,
-    'Content-Disposition': `attachment; filename="${filename}"`,
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
+  let writeError: Error | null = null
+  try {
+    await pipeline(
+      Readable.fromWeb(proc.stdout as unknown as WebReadableStream<Uint8Array>),
+      counter,
+      createWriteStream(file, { flags: 'wx', mode: 0o600 }),
+    )
+  } catch (err) {
+    writeError = err instanceof Error ? err : new Error(String(err))
+    kill()
+  } finally {
+    hooks.signal.removeEventListener('abort', kill)
   }
+
+  const exitCode = await proc.exited
+  await stderrDone.catch(() => {})
+  const cancelled = hooks.signal.aborted
+  const log = redactSecrets(tally.log(), [plan.env.PGPASSWORD])
+  // A full disk or a closed file is the reason the dump stopped, even when pg_dump itself exited 0.
+  if (writeError && !cancelled && exitCode === 0) {
+    throw new Error(`Could not write the backup file: ${writeError.message}`)
+  }
+  return { exitCode, bytes, log, cancelled }
 }

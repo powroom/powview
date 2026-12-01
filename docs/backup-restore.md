@@ -20,9 +20,9 @@ Open **Backup** in the sidebar footer, or use the command palette (Ctrl/⌘+K, t
 - **Scope**: the whole database, chosen schemas, or chosen tables and views. When you pick tables one by one, functions, types, and `CREATE SCHEMA` are not included.
 - **Format**: **SQL file** (`.sql`), **Compressed SQL** (`.sql.gz`), or **pg_dump custom** (`.dump`). The file is named `<database>-<YYYYMMDD-HHmm>` with the matching extension.
 
-A backup does not include `CREATE DATABASE`. Create the target database before you restore.
+The backup runs in the background on the server. Close the dialog and keep working, or close the page; when the file is ready, open **Jobs** (the pill at the bottom of the page) and download it. A backup does not include `CREATE DATABASE`. Create the target database before you restore.
 
-**pg_dump**: the Docker image includes pg_dump 18. From source, install the PostgreSQL 18 client, or point `POWVIEW_PG_DUMP` to another pg_dump. pg_dump cannot dump a server that is newer than itself. In that case the backup fails, and the error from pg_dump is shown. The backup dialog also shows the pg_dump version in use.
+**pg_dump**: the Docker image includes pg_dump 18. From source, install the PostgreSQL 18 client, or point `POWVIEW_PG_DUMP` to another pg_dump. pg_dump cannot dump a server that is newer than itself. In that case the backup fails, and the error from pg_dump is shown in Jobs. The backup dialog also shows the pg_dump version in use.
 
 From a terminal:
 
@@ -40,7 +40,7 @@ Open **Restore** in the sidebar footer, or use the command palette (Ctrl/⌘+K, 
 - **File**: `.sql`, `.sql.gz`, or `.dump` (pg_dump custom). The format is read from the file's content, not its name.
 - **All or nothing** (on by default): the first error stops the run, and all changes are undone. Turn it off to skip failed statements and keep going. The number of errors shows with the log.
 - **Drop existing objects first** (`.dump` only): every object is dropped before it is created again.
-- Type the database name to confirm. The dialog stays open until the restore ends.
+- Type the database name to confirm. The file is uploaded first; after that the restore runs in the background, so the dialog can close.
 - Only signed-in users and the local key can restore. API tokens and AI agents get 403.
 
 **Restore into an empty database.** A backup file contains `CREATE` commands for tables and other objects. If the target database already has objects with the same names, the restore fails partway or leaves mixed data. Create a new database first, or use **Drop existing objects first** on purpose. Make a backup before a restore if you might need to undo it.
@@ -60,6 +60,19 @@ powview restore shop shop-20261117-1138.sql.gz --keep-going
 Restore needs `psql` and `pg_restore` on the server. The Docker image includes both. From source, install the PostgreSQL 18 client, or set `POWVIEW_PG_BIN` to the folder that holds both. The file size limit is `POWVIEW_MAX_RESTORE_MB` (default 2048 MB).
 
 **Server versions.** A backup from pow/view is made with pg_dump 18, and it restores into PostgreSQL 14 to 18. pg_dump 17 and later write a `SET transaction_timeout` line, which servers older than 17 do not know. For those servers, pow/view leaves that one line out of the file before the restore runs. The line numbers in error messages still match your file.
+
+## Jobs
+
+Backups and restores run on the server, not in the browser tab. A small **Jobs** pill at the bottom of the page shows how many are running; open it to see each job, its progress, and the end of the tool's log.
+
+- **Download** a finished backup.
+- **Cancel** a running job. An all-or-nothing restore rolls back; a restore that is not all or nothing may already have applied some changes.
+- **Remove** a finished job. Its backup file is deleted from the server.
+- The restore upload is the one part that needs the open page. Closing the tab during the upload cancels it. After the upload finishes, the restore continues without the page.
+- Jobs are kept in the data folder under `jobs/` and removed after 24 hours. Change that with `POWVIEW_JOB_RETENTION_HOURS`. At most 3 run at once; the rest wait. Change that with `POWVIEW_MAX_JOBS`.
+- If pow/view stops while a job is running, the job is marked **Interrupted** when pow/view starts again. Start it again.
+
+The CLI waits for the job and prints its progress, then saves the file or the restore log. The commands are below.
 
 ## Restore a backup outside pow/view
 

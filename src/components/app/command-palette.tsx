@@ -12,6 +12,7 @@ import {
   ListIcon,
   SettingsIcon,
   LayoutGridIcon,
+  ListChecksIcon,
   MonitorIcon,
   MoonIcon,
   NetworkIcon,
@@ -50,6 +51,7 @@ import { firstLine, savedQueriesQuery } from '@/lib/saved-queries'
 import { databaseSavedViewsQuery, savedViewSearch } from '@/lib/saved-views'
 import { useAiAccessDialog } from '@/lib/ai-access-dialog'
 import { useExportDatabaseDialog } from '@/lib/export-database-dialog'
+import { useJobsDialog } from '@/lib/jobs-dialog'
 import { useRestoreDatabaseDialog } from '@/lib/restore-database-dialog'
 import { useAppStore } from '@/lib/store'
 import type { RecentItem } from '@/lib/store'
@@ -128,6 +130,7 @@ export function CommandPalette({
   const setAiAccessOpen = useAiAccessDialog((s) => s.setOpen)
   const setExportOpen = useExportDatabaseDialog((s) => s.setOpen)
   const setRestoreOpen = useRestoreDatabaseDialog((s) => s.setOpen)
+  const setJobsOpen = useJobsDialog((s) => s.setOpen)
   const recent = useAppStore((s) => s.recent[`${connectionId}:${database}`]) ?? EMPTY_RECENT
   const [query, setQuery] = useState('')
   // loaded in the background (not on open) so the list does not jump when the palette appears
@@ -306,6 +309,14 @@ export function CommandPalette({
         keywords: 'import load backup psql pg_restore sql dump',
         run: () => setRestoreOpen(true),
       },
+      {
+        id: 'jobs',
+        label: 'Backups and restores',
+        detail: 'Jobs',
+        icon: ListChecksIcon,
+        keywords: 'jobs background progress download cancel remove log backup restore',
+        run: () => setJobsOpen(true),
+      },
       { id: 'theme-light', label: 'Theme: Light', icon: SunIcon, keywords: 'appearance', run: () => setTheme('light') },
       { id: 'theme-dark', label: 'Theme: Dark', icon: MoonIcon, keywords: 'appearance', run: () => setTheme('dark') },
       {
@@ -371,6 +382,7 @@ export function CommandPalette({
     setAiAccessOpen,
     setExportOpen,
     setRestoreOpen,
+    setJobsOpen,
     onEditConnection,
     onShowShortcuts,
     onShowSettings,

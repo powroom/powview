@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { SslMode } from '@/lib/types'
-import { databaseExportUrl } from '@/lib/db-export'
 import {
   buildDumpPlan,
   exportFilename,
@@ -213,26 +212,6 @@ describe('parseExportParams', () => {
     for (const s of bad) {
       expect(() => parseExportParams(q(s))).toThrow()
     }
-  })
-
-  test('round trips through databaseExportUrl', () => {
-    const url = databaseExportUrl({
-      connection: 'c1',
-      database: 'shop',
-      content: 'data',
-      format: 'custom',
-      tables: [
-        { schema: 'public', name: 'Mixed Case Table' },
-        { schema: 'public', name: 'with.dot' },
-      ],
-    })
-    const req = parseExportParams(new URL(url, 'http://x').searchParams)
-    expect(req.content).toBe('data')
-    expect(req.format).toBe('custom')
-    expect(req.tables).toEqual([
-      { schema: 'public', name: 'Mixed Case Table' },
-      { schema: 'public', name: 'with.dot' },
-    ])
   })
 })
 

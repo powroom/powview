@@ -13,11 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as ApiJobsRouteImport } from './routes/api/jobs'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiExportDatabaseRouteImport } from './routes/api/export/database'
 import { Route as ApiExportTableRouteImport } from './routes/api/export/table'
 import { Route as ApiImportCsvRouteImport } from './routes/api/import/csv'
 import { Route as ApiImportRestoreRouteImport } from './routes/api/import/restore'
+import { Route as ApiJobsSplatRouteImport } from './routes/api/jobs/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as CConnIdIndexRouteImport } from './routes/c.$connId.index'
 import { Route as CConnIdDbRouteImport } from './routes/c.$connId.$db'
@@ -49,6 +51,11 @@ const SetupRoute = SetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJobsRoute = ApiJobsRouteImport.update({
+  id: '/api/jobs',
+  path: '/api/jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -73,6 +80,11 @@ const ApiImportRestoreRoute = ApiImportRestoreRouteImport.update({
   id: '/api/import/restore',
   path: '/api/import/restore',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiJobsSplatRoute = ApiJobsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => ApiJobsRoute,
 } as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
@@ -130,11 +142,13 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
+  '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/export/database': typeof ApiExportDatabaseRouteWithChildren
   '/api/export/table': typeof ApiExportTableRoute
   '/api/import/csv': typeof ApiImportCsvRoute
   '/api/import/restore': typeof ApiImportRestoreRoute
+  '/api/jobs/$': typeof ApiJobsSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/c/$connId/$db': typeof CConnIdDbRouteWithChildren
   '/c/$connId/': typeof CConnIdIndexRoute
@@ -151,11 +165,13 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
+  '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/export/database': typeof ApiExportDatabaseRouteWithChildren
   '/api/export/table': typeof ApiExportTableRoute
   '/api/import/csv': typeof ApiImportCsvRoute
   '/api/import/restore': typeof ApiImportRestoreRoute
+  '/api/jobs/$': typeof ApiJobsSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/c/$connId': typeof CConnIdIndexRoute
   '/api/export/database/status': typeof ApiExportDatabaseStatusRoute
@@ -172,11 +188,13 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
+  '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/export/database': typeof ApiExportDatabaseRouteWithChildren
   '/api/export/table': typeof ApiExportTableRoute
   '/api/import/csv': typeof ApiImportCsvRoute
   '/api/import/restore': typeof ApiImportRestoreRoute
+  '/api/jobs/$': typeof ApiJobsSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/c/$connId/$db': typeof CConnIdDbRouteWithChildren
   '/c/$connId/': typeof CConnIdIndexRoute
@@ -195,11 +213,13 @@ export interface FileRouteTypes {
     | '/login'
     | '/mcp'
     | '/setup'
+    | '/api/jobs'
     | '/api/auth/$'
     | '/api/export/database'
     | '/api/export/table'
     | '/api/import/csv'
     | '/api/import/restore'
+    | '/api/jobs/$'
     | '/api/v1/$'
     | '/c/$connId/$db'
     | '/c/$connId/'
@@ -216,11 +236,13 @@ export interface FileRouteTypes {
     | '/login'
     | '/mcp'
     | '/setup'
+    | '/api/jobs'
     | '/api/auth/$'
     | '/api/export/database'
     | '/api/export/table'
     | '/api/import/csv'
     | '/api/import/restore'
+    | '/api/jobs/$'
     | '/api/v1/$'
     | '/c/$connId'
     | '/api/export/database/status'
@@ -236,11 +258,13 @@ export interface FileRouteTypes {
     | '/login'
     | '/mcp'
     | '/setup'
+    | '/api/jobs'
     | '/api/auth/$'
     | '/api/export/database'
     | '/api/export/table'
     | '/api/import/csv'
     | '/api/import/restore'
+    | '/api/jobs/$'
     | '/api/v1/$'
     | '/c/$connId/$db'
     | '/c/$connId/'
@@ -258,6 +282,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
   SetupRoute: typeof SetupRoute
+  ApiJobsRoute: typeof ApiJobsRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiExportDatabaseRoute: typeof ApiExportDatabaseRouteWithChildren
   ApiExportTableRoute: typeof ApiExportTableRoute
@@ -298,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jobs': {
+      id: '/api/jobs'
+      path: '/api/jobs'
+      fullPath: '/api/jobs'
+      preLoaderRoute: typeof ApiJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -332,6 +364,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/import/restore'
       preLoaderRoute: typeof ApiImportRestoreRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/jobs/$': {
+      id: '/api/jobs/$'
+      path: '/$'
+      fullPath: '/api/jobs/$'
+      preLoaderRoute: typeof ApiJobsSplatRouteImport
+      parentRoute: typeof ApiJobsRoute
     }
     '/api/v1/$': {
       id: '/api/v1/$'
@@ -406,6 +445,17 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiJobsRouteChildren {
+  ApiJobsSplatRoute: typeof ApiJobsSplatRoute
+}
+
+const ApiJobsRouteChildren: ApiJobsRouteChildren = {
+  ApiJobsSplatRoute: ApiJobsSplatRoute,
+}
+
+const ApiJobsRouteWithChildren =
+  ApiJobsRoute._addFileChildren(ApiJobsRouteChildren)
+
 interface ApiExportDatabaseRouteChildren {
   ApiExportDatabaseStatusRoute: typeof ApiExportDatabaseStatusRoute
 }
@@ -444,6 +494,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
   SetupRoute: SetupRoute,
+  ApiJobsRoute: ApiJobsRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiExportDatabaseRoute: ApiExportDatabaseRouteWithChildren,
   ApiExportTableRoute: ApiExportTableRoute,

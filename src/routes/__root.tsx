@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { DatabaseZapIcon } from 'lucide-react'
 import { AiAccessDialog } from '@/components/app/ai-access-dialog'
+import { JobsDialog } from '@/components/app/jobs-dialog'
+import { JobsIndicator } from '@/components/app/jobs-indicator'
 import { authStateQuery } from '@/lib/queries'
 import { AnchoredToastProvider, ToastProvider } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -82,6 +84,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
               <div className="isolate relative flex h-svh flex-col">
                 {children}
                 {aiAvailable && <AiAccessDialog />}
+                <JobsIndicator />
+                <JobsDialog />
               </div>
             </AnchoredToastProvider>
           </ToastProvider>

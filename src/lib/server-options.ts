@@ -33,9 +33,9 @@ export function requestBodyLimitBytes(env: Readonly<Record<string, string | unde
 }
 
 /**
- * Uploads and exports stream for minutes, and a handler can go quiet before its first byte. Bun
- * counts that as idle, so these requests get no idle timeout.
+ * Uploads, downloads and the jobs routes can wait for minutes, and a handler can go quiet before
+ * its first byte. Bun counts that as idle, so these requests get no idle timeout.
  */
 export function isLongRunningPath(pathname: string): boolean {
-  return pathname.startsWith('/api/import/') || pathname.startsWith('/api/export/')
+  return pathname.startsWith('/api/import/') || pathname.startsWith('/api/export/') || pathname.startsWith('/api/jobs')
 }

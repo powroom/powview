@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CircleAlertIcon, FileTextIcon, UploadIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { CopyButton } from '@/components/app/copy-button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,7 +17,6 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from '@/components/ui/progress'
-import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { toastManager } from '@/components/ui/toast'
 import {
@@ -28,62 +26,61 @@ import {
   restoreUrl,
   type RestoreFormat,
   type RestoreRequest,
-  type RestoreResult,
 } from '@/lib/db-restore'
-import { countLabel, formatBytes } from '@/lib/format'
-import { keys } from '@/lib/queries'
+import { formatBytes } from '@/lib/format'
+import type { JobSummary } from '@/lib/jobs'
 import { useRestoreDatabaseDialog } from '@/lib/restore-database-dialog'
 import { cn } from '@/lib/utils'
 
 /** Names the picker and the drop zone take. The format itself is read from the file's first bytes. */
 const ACCEPTED_NAME = /\.(sql|gz|dump|backup)$/i
 
-type RestoreReply = Partial<RestoreResult> & { error?: { message?: string } }
-
-/** A restore that failed (422 or a network error). Carries the tool's log when there is one. */
-class RestoreError extends Error {
-  readonly log: string
-  constructor(message: string, log: string) {
-    super(message)
-    this.name = 'RestoreError'
-    this.log = log
-  }
-}
+type RestoreReply = { job?: JobSummary; error?: { message?: string } }
 
 /**
  * Sends the file as the raw body and reports the upload progress. XMLHttpRequest, because fetch
- * cannot report how much of a request body has been sent.
+ * cannot report how much of a request body has been sent. The server answers with the job once
+ * the file is on disk; from then on the restore runs without this request.
  */
 function sendRestore(
   url: string,
   file: File,
-  on: { onProgress: (percent: number) => void; onUploaded: () => void },
-): Promise<RestoreResult> {
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<{ job: JobSummary }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) on.onProgress(Math.floor((e.loaded / e.total) * 100))
+      if (e.lengthComputable && e.total > 0) onProgress(Math.floor((e.loaded / e.total) * 100))
     }
-    xhr.upload.onload = () => {
-      on.onProgress(100)
-      on.onUploaded()
-    }
+    xhr.upload.onload = () => onProgress(100)
+    const abort = () => xhr.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    const finish = () => signal.removeEventListener('abort', abort)
     xhr.onload = () => {
+      finish()
       let body: RestoreReply | null = null
       try {
         body = JSON.parse(xhr.responseText) as RestoreReply
       } catch {
         body = null
       }
-      if (xhr.status === 200 && body) {
-        resolve(body as RestoreResult)
+      if ((xhr.status === 200 || xhr.status === 202) && body?.job) {
+        resolve({ job: body.job })
         return
       }
-      reject(new RestoreError(body?.error?.message ?? `Restore failed (${xhr.status}).`, body?.log ?? ''))
+      reject(new Error(body?.error?.message ?? `Restore failed (${xhr.status}).`))
     }
-    xhr.onerror = () => reject(new RestoreError('Could not reach pow/view.', ''))
+    xhr.onerror = () => {
+      finish()
+      reject(new Error('Could not reach pow/view.'))
+    }
+    xhr.onabort = () => {
+      finish()
+      reject(new Error('The upload was cancelled.'))
+    }
     xhr.send(file)
   })
 }
@@ -149,8 +146,9 @@ function RestoreForm({
   onBusyChange: (busy: boolean) => void
   onDone: () => void
 }) {
-  const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<AbortController | null>(null)
+  const queryClient = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
   // the sniffed format is kept with the file it belongs to, so a stale result never applies to a new file
   const [detected, setDetected] = useState<{ file: File; format: RestoreFormat } | null>(null)
@@ -161,26 +159,21 @@ function RestoreForm({
   const [clean, setClean] = useState(false)
   const [typed, setTyped] = useState('')
   const [percent, setPercent] = useState(0)
-  const [uploaded, setUploaded] = useState(false)
+  const [uploadCancelled, setUploadCancelled] = useState(false)
 
   const restore = useMutation({
-    mutationFn: async ({ file: body, req }: { file: File; req: RestoreRequest }) => {
+    mutationFn: async ({ file: body, req, signal }: { file: File; req: RestoreRequest; signal: AbortSignal }) => {
       setPercent(0)
-      setUploaded(false)
-      return sendRestore(restoreUrl(req), body, {
-        onProgress: setPercent,
-        onUploaded: () => setUploaded(true),
+      return sendRestore(restoreUrl(req), body, setPercent, signal)
+    },
+    onSuccess: () => {
+      toastManager.add({
+        type: 'info',
+        title: 'Restore started',
+        description: 'It runs in the background. You can close this page and check Jobs later.',
       })
-    },
-    onSuccess: (result) => {
-      if (result.errors === 0) {
-        toastManager.add({ type: 'success', title: 'Restore finished' })
-        onDone()
-      }
-    },
-    // partial changes are possible even when the restore failed, so the cache is always refreshed
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.db(connectionId, database) })
+      void queryClient.invalidateQueries({ queryKey: ['jobs'] })
+      onDone()
     },
   })
   const running = restore.isPending
@@ -189,6 +182,14 @@ function RestoreForm({
     // gone while running (another database): the dialog is not busy any more
     return () => onBusyChange(false)
   }, [running, onBusyChange])
+
+  // The upload is the one part that still needs this page. Warn before closing it.
+  useEffect(() => {
+    if (!running) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [running])
 
   // the format comes from the first bytes, not from the name
   useEffect(() => {
@@ -216,19 +217,19 @@ function RestoreForm({
       return
     }
     setFileError(null)
+    setUploadCancelled(false)
     restore.reset()
     setFile(picked)
   }
 
-  const result = restore.data ?? null
-  // a run that finished with errors stays on screen; the user closes it themselves
-  const finishedWithErrors = result !== null && result.errors > 0
-  const failure = restore.error instanceof RestoreError ? restore.error : null
-  const canRestore =
-    !readOnly && file !== null && format !== null && typed === database && !running && !finishedWithErrors
+  const failure = restore.error !== null && !uploadCancelled ? restore.error : null
+  const canRestore = !readOnly && file !== null && format !== null && typed === database && !running
 
   const submit = () => {
     if (!file || !format || !canRestore) return
+    const controller = new AbortController()
+    uploadRef.current = controller
+    setUploadCancelled(false)
     restore.mutate({
       file,
       req: {
@@ -238,7 +239,13 @@ function RestoreForm({
         atomic,
         clean: format === 'custom' && clean,
       },
+      signal: controller.signal,
     })
+  }
+
+  const stopUpload = () => {
+    setUploadCancelled(true)
+    uploadRef.current?.abort()
   }
 
   return (
@@ -255,8 +262,8 @@ function RestoreForm({
           {production && <Badge variant="destructive">Production</Badge>}
         </DialogTitle>
         <DialogDescription>
-          Runs a backup file against this database. Use an empty database unless the file was made to replace what is
-          there.
+          Runs a backup file against this database. Once the file is uploaded it keeps running if you close this page.
+          Use an empty database unless the file was made to replace what is there.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
@@ -373,72 +380,37 @@ function RestoreForm({
           </>
         )}
 
-        {running &&
-          (uploaded ? (
-            <div className="flex items-center gap-2 text-sm">
-              <Spinner />
-              Restoring…
-            </div>
-          ) : (
-            <Progress value={percent}>
-              <ProgressLabel>{`Uploading ${percent}%`}</ProgressLabel>
-              <ProgressTrack>
-                <ProgressIndicator />
-              </ProgressTrack>
-            </Progress>
-          ))}
-
-        {finishedWithErrors && result && (
-          <>
-            <Alert variant="warning">
-              <CircleAlertIcon />
-              <AlertTitle>{`Finished with ${countLabel(result.errors, 'error')}`}</AlertTitle>
-              <AlertDescription>
-                Statements that failed were skipped; everything else ran. Check the log below.
-              </AlertDescription>
-            </Alert>
-            <RestoreLog log={result.log} />
-          </>
+        {running && (
+          <Progress value={percent}>
+            <ProgressLabel>{percent < 100 ? `Uploading ${percent}%` : 'Starting the restore…'}</ProgressLabel>
+            <ProgressTrack>
+              <ProgressIndicator />
+            </ProgressTrack>
+          </Progress>
         )}
 
         {failure && (
-          <>
-            <Alert variant="error">
-              <CircleAlertIcon />
-              <AlertTitle>Restore failed</AlertTitle>
-              <AlertDescription className="whitespace-pre-wrap break-words">{failure.message}</AlertDescription>
-            </Alert>
-            <RestoreLog log={failure.log} />
-          </>
+          <Alert variant="error">
+            <CircleAlertIcon />
+            <AlertTitle>Could not start the restore</AlertTitle>
+            <AlertDescription className="whitespace-pre-wrap break-words">{failure.message}</AlertDescription>
+          </Alert>
         )}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button disabled={running} type="button" variant="ghost" />}>
-          {finishedWithErrors ? 'Close' : 'Cancel'}
-        </DialogClose>
-        {!finishedWithErrors && (
-          <Button disabled={!canRestore} loading={running} type="submit" variant="destructive">
-            Restore
+        {running ? (
+          <Button onClick={stopUpload} type="button" variant="outline">
+            Stop upload
           </Button>
+        ) : (
+          <>
+            <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+            <Button disabled={!canRestore} type="submit" variant="destructive">
+              Restore
+            </Button>
+          </>
         )}
       </DialogFooter>
     </form>
-  )
-}
-
-function RestoreLog({ log }: { log: string }) {
-  if (!log) return null
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs">Log</span>
-        <CopyButton label="Copy log" text={log}>
-          Copy log
-        </CopyButton>
-      </div>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/30 p-3 font-mono text-xs">
-        {log}
-      </pre>
-    </div>
   )
 }
