@@ -1,0 +1,73 @@
+# Rust workspace for the pow/view rewrite.
+#
+# Phase 0: the workspace root lives in `crates/` on purpose. The TypeScript
+# implementation stays at the repository root until the rewrite replaces it.
+# Versions are pinned to the releases verified on docs.rs during Phase 0; see
+# docs/rust-spikes.md for the compatibility evidence behind them.
+[workspace]
+members = ["powview-core", "powview-server"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.11"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+repository = "https://github.com/powroom/powview"
+
+[workspace.dependencies]
+# HTTP server
+axum = "0.8.9"
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tower = { version = "0.5.3", features = ["util"] }
+http-body-util = "0.1.5"
+utoipa = "6.0.0"
+
+# Serialization
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+
+# Streaming gzip for restore uploads (Phase 4 B). Version checked on docs.rs;
+# the tokio bridge plus gzip only, backed by flate2 like russh above.
+async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
+
+# PostgreSQL
+sqlx = { version = "0.9.1", default-features = false, features = [
+    "postgres",
+    "runtime-tokio",
+    "tls-rustls",
+] }
+
+# Cryptography
+argon2 = "0.6.0"
+# Pinned for Phase 1 (secrets at rest and token hashing); not used yet.
+aes-gcm = "0.11.1"
+hmac = "0.13.0"
+sha2 = "0.11.3"
+# SCRAM-SHA-256 verifiers (Phase 3 B): PBKDF2 under HMAC-SHA256, and NFKC.
+# Both versions were checked on docs.rs and already resolved in Cargo.lock.
+pbkdf2 = "0.13.0"
+unicode-normalization = "0.1.26"
+
+# SSH tunnels
+# `ring` matches sqlx's rustls backend and keeps a single crypto provider in the
+# binary; `flate2` and `rsa` are russh's other default features.
+russh = { version = "0.65.4", default-features = false, features = [
+    "flate2",
+    "ring",
+    "rsa",
+] }
+
+# CLI and diagnostics
+clap = { version = "4.6.10", features = ["derive", "env"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+# Static assets (used from Phase 1 on)
+rust-embed = "8.14.0"
+
+[profile.release]
+# A single self-contained binary; sizes are tracked in docs/rust-rewrite-metrics.md.
+lto = "thin"
+codegen-units = 1

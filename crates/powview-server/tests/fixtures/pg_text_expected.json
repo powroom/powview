@@ -1,0 +1,468 @@
+{
+  "columns": [
+    {
+      "name": "id",
+      "oid": 23
+    },
+    {
+      "name": "label",
+      "oid": 25
+    },
+    {
+      "name": "small",
+      "oid": 21
+    },
+    {
+      "name": "regular",
+      "oid": 23
+    },
+    {
+      "name": "big",
+      "oid": 20
+    },
+    {
+      "name": "exact",
+      "oid": 1700
+    },
+    {
+      "name": "unbounded",
+      "oid": 1700
+    },
+    {
+      "name": "approx",
+      "oid": 700
+    },
+    {
+      "name": "dbl",
+      "oid": 701
+    },
+    {
+      "name": "price",
+      "oid": 790
+    },
+    {
+      "name": "flag",
+      "oid": 16
+    },
+    {
+      "name": "flag_required",
+      "oid": 16
+    },
+    {
+      "name": "short_code",
+      "oid": 1043
+    },
+    {
+      "name": "fixed",
+      "oid": 1042
+    },
+    {
+      "name": "note",
+      "oid": 25
+    },
+    {
+      "name": "contact",
+      "oid": 25
+    },
+    {
+      "name": "ident",
+      "oid": 2950
+    },
+    {
+      "name": "day",
+      "oid": 1082
+    },
+    {
+      "name": "clock",
+      "oid": 1083
+    },
+    {
+      "name": "clock_tz",
+      "oid": 1266
+    },
+    {
+      "name": "moment",
+      "oid": 1114
+    },
+    {
+      "name": "moment_tz",
+      "oid": 1184
+    },
+    {
+      "name": "duration",
+      "oid": 1186
+    },
+    {
+      "name": "doc",
+      "oid": 114
+    },
+    {
+      "name": "docb",
+      "oid": 3802
+    },
+    {
+      "name": "xml_doc",
+      "oid": 142
+    },
+    {
+      "name": "search",
+      "oid": 3614
+    },
+    {
+      "name": "ip",
+      "oid": 869
+    },
+    {
+      "name": "net",
+      "oid": 650
+    },
+    {
+      "name": "mac",
+      "oid": 829
+    },
+    {
+      "name": "bytes",
+      "oid": 17
+    },
+    {
+      "name": "bits",
+      "oid": 1560
+    },
+    {
+      "name": "varbits",
+      "oid": 1562
+    },
+    {
+      "name": "ints",
+      "oid": 1007
+    },
+    {
+      "name": "texts",
+      "oid": 1009
+    },
+    {
+      "name": "uuids",
+      "oid": 2951
+    },
+    {
+      "name": "dates",
+      "oid": 1182
+    },
+    {
+      "name": "matrix",
+      "oid": 1007
+    },
+    {
+      "name": "moods",
+      "oid": null
+    },
+    {
+      "name": "mood",
+      "oid": null
+    },
+    {
+      "name": "rating",
+      "oid": 21
+    },
+    {
+      "name": "address",
+      "oid": null
+    },
+    {
+      "name": "location",
+      "oid": 600
+    },
+    {
+      "name": "span",
+      "oid": 3904
+    },
+    {
+      "name": "period",
+      "oid": 3910
+    }
+  ],
+  "rows": [
+    [
+      "1",
+      "edge minimums",
+      "-32768",
+      "-2147483648",
+      "-9223372036854775808",
+      "-99999999.9999",
+      "-0.000000000000000000000000000001",
+      "-3.4e+38",
+      "-1.7976931348623157e+308",
+      "-$92,233,720,368,547,758.08",
+      false,
+      false,
+      "",
+      "a  ",
+      "",
+      "a@b.co",
+      "00000000-0000-4000-8000-000000000001",
+      "4713-01-01 BC",
+      "00:00:00",
+      "00:00:00+14",
+      "4713-01-01 00:00:00 BC",
+      "-infinity",
+      "-178000000 years",
+      "[]",
+      "{}",
+      "<empty/>",
+      "",
+      "0.0.0.0",
+      "0.0.0.0/0",
+      "00:00:00:00:00:00",
+      "\\x",
+      "00000000",
+      "",
+      "{}",
+      "{}",
+      "{}",
+      "{}",
+      "{}",
+      "{}",
+      "happy",
+      "1",
+      "(\"\",\"\",\"\")",
+      "(0,0)",
+      "empty",
+      "empty"
+    ],
+    [
+      "2",
+      "edge maximums",
+      "32767",
+      "2147483647",
+      "9223372036854775807",
+      "99999999.9999",
+      "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "NaN",
+      "Infinity",
+      "$92,233,720,368,547,758.07",
+      true,
+      true,
+      "ZZZZZZZZ",
+      "zzz",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "very.long.name+tag@sub.example.org",
+      "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "5874897-12-31",
+      "24:00:00",
+      "23:59:59.999999-12",
+      "294276-12-31 23:59:59",
+      "infinity",
+      "178000000 years",
+      "{\"deep\":{\"deeper\":{\"deepest\":{\"bottom\":[1,[2,[3,[4]]]]}}}}",
+      "{\"n\": 100000000000000000000, \"big\": \"xxxxxxxxxxxxxxxxxxxx\"}",
+      "<root><child attr=\"1\">text</child></root>",
+      "'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2",
+      "255.255.255.255",
+      "255.255.255.255/32",
+      "ff:ff:ff:ff:ff:ff",
+      "\\xffffffffffffffff",
+      "11111111",
+      "1111111111111111",
+      "{2147483647,-2147483648}",
+      "{a,\"b,c\",\"\\\"quoted\\\"\",\"back\\\\slash\",\"curly {brace}\",\"NULL\",\"\",NULL}",
+      "{00000000-0000-4000-8000-000000000001,ffffffff-ffff-4fff-8fff-ffffffffffff}",
+      "{2000-01-01,infinity}",
+      "{{1,2,3},{4,5,6},{7,8,9}}",
+      "{happy,neutral,sad,\"very long enum label with spaces\"}",
+      "very long enum label with spaces",
+      "5",
+      "(\"Jl. Jenderal Sudirman Kav. 52-53\",\"Jakarta Selatan\",12190)",
+      "(106.8229,-6.2297)",
+      "[1,1000000)",
+      "[\"2020-01-01 00:00:00+00\",\"2020-01-02 00:00:00+00\")"
+    ],
+    [
+      "3",
+      "all NULL",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "4",
+      "unicode & emoji",
+      "1",
+      "1",
+      "1",
+      "1.0000",
+      "1",
+      "1",
+      "1",
+      "$1.00",
+      true,
+      false,
+      "ñ✓",
+      "ÄÖÜ",
+      "Halo dunia 👋 / こんにちは世界 / مرحبا بالعالم / Привет, мир / 🇮🇩🚀🔥",
+      "josé@exämple.com",
+      "123e4567-e89b-42d3-a456-426614174000",
+      "2024-02-29",
+      "12:34:56",
+      "12:34:56+07",
+      "2024-02-29 12:34:56.123456",
+      "2024-02-29 05:34:56+00",
+      "1 day 02:03:04",
+      "{\"emoji\":\"🎉\",\"rtl\":\"שלום\",\"escaped\":\"line\\nbreak \\\"quoted\\\" \\\\ backslash\"}",
+      "{\"emoji\": [\"🍕\", \"🍔\"], \"日本語\": \"キー\"}",
+      "<p lang=\"ja\">日本語</p>",
+      "'café':2 'naïve':1 'résumé':3",
+      "2001:db8::1",
+      "2001:db8::/32",
+      "08:00:2b:01:02:03",
+      "\\x68c3a96c6c6f2077c3b6726c64",
+      "10101010",
+      "101",
+      "{1,2,3}",
+      "{\"emoji 🎉\",\"comma, inside\",\"quote \\\" inside\",\"back\\\\slash\",\"curly {braces}\",\"\",NULL}",
+      null,
+      null,
+      null,
+      "{neutral}",
+      "neutral",
+      "3",
+      "(\"Jalan \"\"Kenangan\"\", No. 7\",Yogyakarta,)",
+      "(-0.5,0.25)",
+      "[-10,11)",
+      "[\"2020-01-01 00:00:00+00\",\"2020-01-02 00:00:00+00\")"
+    ],
+    [
+      "5",
+      "special numbers",
+      "0",
+      "0",
+      "0",
+      "0.0000",
+      "NaN",
+      "NaN",
+      "Infinity",
+      "$0.00",
+      null,
+      true,
+      "0",
+      "000",
+      "first line\nsecond line\twith tab\r\nwindows line ending",
+      null,
+      "00000000-0000-0000-0000-000000000000",
+      "1970-01-01",
+      "00:00:00",
+      null,
+      "1970-01-01 00:00:00",
+      "1970-01-01 00:00:00+00",
+      "-1 days +02:00:00",
+      "0",
+      "0",
+      null,
+      null,
+      "127.0.0.1",
+      "127.0.0.0/8",
+      null,
+      null,
+      null,
+      null,
+      "{0}",
+      "{0}",
+      "{00000000-0000-0000-0000-000000000000}",
+      "{1970-01-01}",
+      null,
+      null,
+      null,
+      null,
+      null,
+      "(NaN,Infinity)",
+      "[0,1)",
+      null
+    ],
+    [
+      "6",
+      "looks like other types",
+      "42",
+      "42",
+      "42",
+      "42.0000",
+      "42",
+      "42",
+      "42",
+      "$42.00",
+      true,
+      true,
+      "NULL",
+      "nul",
+      "NULL",
+      "null@null.io",
+      "00000000-0000-4000-8000-00000000000a",
+      "1999-12-31",
+      "23:59:00",
+      "23:59:00-05",
+      "1999-12-31 23:59:59",
+      "2000-01-01 04:59:59+00",
+      "1 year 2 mons 3 days 04:05:06",
+      "\"just a string\"",
+      "\"null\"",
+      null,
+      null,
+      "192.168.1.1",
+      "192.168.1.0/24",
+      null,
+      "\\x4e554c4c",
+      null,
+      null,
+      null,
+      "{\"NULL\",\"null\",true,\"{}\"}",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  ]
+}

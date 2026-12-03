@@ -1,0 +1,165 @@
+# Rust rewrite decisions
+
+Accepted divergences from the TypeScript reference, judgment calls, and
+follow-ups. Everything not listed here matches the reference exactly (verified
+by review, oracle tests, or live runs). Entries are newest-last per area.
+
+## PostgreSQL protocol and driver (sqlx)
+
+- Dynamic result sets go through the simple protocol (`raw_sql`) with
+  server-rendered text; parameterized display queries stay extended only when
+  every output column is statically `::text` (see `docs/rust-spikes.md`).
+- Prepared-statement cache is disabled (`statement_cache_capacity(0)`) and
+  `extra_float_digits` is unset: node-postgres uses unnamed statements and
+  never sends the option.
+- sqlx hardcodes `TimeZone: UTC` in the startup message; node sends nothing
+  (server default applies). Timestamptz text therefore always renders in UTC.
+  Identical whenever the server default is UTC (all our environments).
+  FOLLOW-UP (enhancement, out of scope): a display-timezone setting.
+- `EXECUTE` reports the inner statement's tag via a `pg_prepared_statements`
+  lookup; `CREATE TABLE/MATERIALIZED VIEW AS` reports `SELECT n`; remaining
+  multi-word tags (`END`→`COMMIT`, `DECLARE CURSOR`, `SET CONSTRAINTS`, ...)
+  are derived from leading keywords. All verified against PostgreSQL 17.
+  Consequence kept deliberately: CTAS reports `SELECT`, so the frontend
+  treats it as read-only — exactly like the reference (stale schema panel
+  after CTAS included).
+- Notices (`RAISE NOTICE`, …) are dropped: sqlx 0.9.1 only logs them through
+  `tracing` with no per-connection callback (confirmed in its source).
+  FOLLOW-UP: file/lobby a sqlx upstream issue for notice callbacks.
+- `$1`-style parameters in raw editor SQL fail with `42P02` (simple protocol)
+  instead of `08P01` (extended with no binds). Both are errors; crafting the
+  other message would mean fabricating server errors.
+- `signal_backend` uses a fresh connection (the pooled call could wait behind
+  the queries it must stop). Same outcomes as the reference, better timing.
+- `PoolTimedOut` (10 s acquire timeout) is new: node-postgres waits
+  indefinitely. Failing fast with sqlx's message beats hanging a worker.
+- `PoolClosed` reuses node-postgres's verbatim text.
+- No TCP keepalive option exists in sqlx; the 60 s idle recycling makes it
+  moot (node's 2 h OS-default keepalive never fired first either).
+- sqlx reads `PGHOSTADDR`/`PGSSLROOTCERT`/`PGSSLCERT`/`PGSSLKEY`/`PGPASSWORD`/
+  `PGOPTIONS` from the environment; node-postgres ignores them. Honoring them
+  is libpq-conventional (psql and pg_dump do the same); documented, not
+  neutralized.
+
+## SSH tunnels (russh)
+
+- `russh` accepts any host key unless a verifier is set: every connection sets
+  one (pin check + first-use observation). Verified live, incl. wrong-pin
+  rejection with the exact reference message.
+- Certificate host keys are fingerprinted by inner key; ssh2 may have hashed
+  the certificate blob instead. A cert-host pin from the old build may need
+  one re-accept. Plain keys (ED25519 tested, RSA same path) are unaffected.
+- Drop detection is polled (`is_closed`) instead of event-driven; steady
+  states are identical, warnings may arrive later.
+- `close_all` and the `with_tunnels` test seam have no TS equivalent; both
+  are additive (shutdown/tests) with no behavior attached.
+
+## Text, numbers and files
+
+- `argon2id` password hashes created by Bun verify byte-identically in Rust;
+  new hashes use Bun's observed parameters (`m=65536,t=2,p=1`).
+- Fractional or out-of-`u16` ports in a hand-edited `connections.json` fail
+  at load; the reference fails at connect time. The write path never stores
+  such values (validators enforce int 1–65535).
+- Token `expiresAt`/`lastUsedAt` parsing accepts what the service writes
+  (ISO-8601); hand-edited non-ISO dates fail instead of following `Date.parse`.
+- Settings lists sort by code point, not ICU `localeCompare` (deterministic;
+  only differs on punctuation/case-first-difference orderings).
+- Truncation that would split a surrogate pair drops the astral character
+  instead (Rust strings cannot hold lone surrogates): SQL previews, audit SQL.
+- YAML merge keys (`<<`) merge with standard precedence; Bun's quirky merged
+  key *order* is not replicated (values and validation outcomes are exact).
+- CSV delimiter sniffing reads the first 64K UTF-16 units; beyond a 64K
+  first line the reference window is transport-chunk-dependent and cannot
+  match exactly.
+- A NUL byte in a CSV field or filter value is rejected client-side (the
+  simple protocol cannot carry NUL); the reference gets a server error.
+  Same 4xx class, different text.
+- Filter values and CSV cells are emitted as text literals; PostgreSQL
+  coerces and errors exactly as with text parameters (verified live,
+  including `LIKE` escapes and multi-row batches).
+- CSV import buffers the whole body (limit checked upfront) instead of
+  streaming chunks; outcomes (413/422/rollback/inserted) are identical.
+- `file_too_large` formats fractional limits with Rust float `Display`,
+  identical to JS interpolation for sane values.
+- `serde_yaml` is deprecated upstream; YAML 1.2 via `saphyr` matches Bun
+  (`on`/`yes` stay strings, duplicate keys keep the last).
+- Counts decode to `i64`, not lossy JS `number`: identical below 2^53,
+  exact above it (unreachable in practice).
+- Activity/health timestamps render in SQL (`to_char(... AT TIME ZONE 'UTC',
+  ISO)`), proven byte-identical to `toISOString()` (millis truncation and
+  zero-padding included) against PostgreSQL 17.
+- `pg_stat_activity` rows with a missing name field cannot happen; `blocked_by`
+  decodes non-optional like the reference assumes (an empty array, never null).
+- `time` was rejected in favor of the already-used `chrono`; duplicate
+  helpers across parallel tasks were unified at integration (`text`,
+  `pg_error`, `redact_secrets`, `non_empty`, `io_code`).
+- `describe_fields` does not cache `pg_type` rows (the reference caches per
+  connection): results are identical, custom types cost one extra catalog
+  query per fetch. FOLLOW-UP: measure before optimizing (Phase 8).
+- Grid `rows.length` fallback for `rowCount` and the `truncated → null` rule
+  are ported exactly, including the cursor `SELECT`/count conventions.
+
+## Dump and restore (pg_dump, psql, pg_restore)
+
+- `pg_dump` 16 does not merely warn against a PostgreSQL 17 server, it
+  aborts (`aborting because of server version mismatch`, exit 1, verified).
+  The live tests gate all three client tools on major ≥ 17 and print the
+  user-space recipe (pgdg `postgresql-client-17` .deb extracted with
+  `dpkg-deb -x` into `~/.local/pg17-client`; no root needed). Keep that
+  directory or the live tests fail loudly.
+- Argument order for `pg_dump`, direct `psql` and the `pg_restore --file=-`
+  → `psql --file=-` pipe is byte-identical to the reference, including the
+  second `--single-transaction` after `--set=ON_ERROR_STOP` and the
+  `--clean --if-exists` position.
+- Tokio reports a file write as finished when it is merely queued:
+  `run_dump` flushes before dropping the file, otherwise a restore uploaded
+  right after a dump could read a truncated file (proven via inode tracing).
+- `slice(-200000)` on the stderr log keeps a lone surrogate when it splits
+  an astral character; Rust drops the whole character. Unobservable except
+  through a pathological error message.
+- Signalled child processes report exit code `-1`; Bun's own signalled code
+  could not be reproduced here. Only the cancel path sees it and, like the
+  reference, does not surface it.
+- `format_limit` prints limits of 1e21 MB and above in full instead of JS's
+  `1e+21` notation (absurd input, same meaning).
+- Multi-member gzip archives are not verified live (single-member is; the
+  reference has no such test either).
+- `pg_target` over a real SSH tunnel is not exercised live; the no-SSH path
+  is, and the tunnel path delegates to `TunnelManager::ensure_tunnel`,
+  which the tunnel tests cover.
+- `async-compression 0.4.54` instead of a flate2-only loop: flate2 is
+  synchronous and the upload is a streaming `AsyncRead`; buffering it would
+  undo the streaming limit.
+- Reused from earlier phases rather than re-ported: `store::redact_secrets`
+  (checked against `redact.ts`), `literal::quote_ident`, the `text` JS
+  trim and length helpers, `config::{restore_limit_mb, pg_dump, pg_bin,
+  js_number}` (more exact than a `Number()` port, e.g. signed hex is NaN),
+  `tunnel`, `pool` and `url::form_urlencoded`.
+
+## Agent query, table export and access
+
+- `run_agent_query` enforces READ ONLY in a single normal transaction with
+  the database as the arbiter, not a statement classifier: a write inside a
+  read query fails at `SET TRANSACTION READ ONLY`, and a failing write rolls
+  back. Statement timeout 15 000 ms and `maxRows` 200 (cap 1 000) match the
+  reference; all proven live.
+- JavaScript number formatting for the JSON export uses `ryu` shortest
+  digits. A differential fuzz of 1.5 M doubles against Bun's
+  `Number::toString` found one real halfway-tie divergence (since fixed);
+  the key cases are locked into unit tests.
+- `jsonValue` parsing is a strict custom JSON parser rather than `serde_json`:
+  a fuzz of 180 k cases against the reference function found serde
+  mis-rounding doubles. Integer-key ordering follows JavaScript, lone
+  surrogates round-trip and overflow becomes null, like the reference.
+- JSON nesting beyond 1 000 levels falls back to the text form. The reference
+  parses deeper until its own stack limit and then also falls back;
+  `serde` caps at 128. Locked by a unit test.
+- `AgentQueryInput` takes `i64` where the reference floors a JS number;
+  validated callers always send integers, so the floor is the identity.
+- `AGENT_SCOPE_HEADER` is exported although the reference keeps it private:
+  the HTTP phase needs it.
+- `access.rs` only re-exports `token::{Access, Principal}` and the header
+  constants; no access logic is duplicated.
+- HTTP wiring, pool-registry resolution and the cancel path are deferred to
+  the HTTP phase by design.

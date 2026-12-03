@@ -1,0 +1,28 @@
+# Spike C fixture: a PostgreSQL server that is only reachable from the SSH
+# bastion over the compose network. The Rust test connects to sshd on
+# 127.0.0.1:2222 and opens a direct-tcpip channel to postgres:5432.
+#
+#   docker compose -f crates/powview-server/tests/fixtures/ssh-spike/compose.yaml up -d --build
+#   docker compose -f crates/powview-server/tests/fixtures/ssh-spike/compose.yaml down -v
+name: powview-ssh-spike
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: shop
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U demo -d shop']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  sshd:
+    build: .
+    ports:
+      - '127.0.0.1:2222:22'
+    depends_on:
+      postgres:
+        condition: service_healthy
