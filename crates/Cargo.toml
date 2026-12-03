@@ -19,7 +19,7 @@ repository = "https://github.com/powroom/powview"
 # HTTP server
 axum = "0.8.9"
 tokio = { version = "1.54.1", features = ["full"] }
-tower-http = { version = "0.7.1", features = ["trace"] }
+tower-http = { version = "0.6", features = ["trace"] }
 tower = { version = "0.5.3", features = ["util"] }
 http-body-util = "0.1.5"
 utoipa = "6.0.0"
@@ -63,6 +63,27 @@ russh = { version = "0.65.4", default-features = false, features = [
 clap = { version = "4.6.10", features = ["derive", "env"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+# CLI HTTP client (Phase 5 B). The reference CLI talks to a running server over
+# fetch, so the Rust port needs a client. reqwest 0.13.5 was checked on docs.rs;
+# it uses the rustls ring provider, like sqlx and russh above, so the binary
+# keeps one TLS stack. tokio-util streams uploads; chrono stamps backup names;
+# rpassword reads the new admin password without echo.
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "rustls-no-provider",
+    "stream",
+] }
+rustls = { version = "0.23.46", default-features = false, features = [
+    "ring",
+    "std",
+    "tls12",
+] }
+tokio-util = { version = "0.7.20", features = ["io"] }
+chrono = { version = "0.4.45", default-features = false, features = [
+    "std",
+    "clock",
+] }
+rpassword = "7.5.5"
 
 # Static assets (used from Phase 1 on)
 rust-embed = "8.14.0"

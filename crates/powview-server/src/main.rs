@@ -2,39 +2,17 @@
 //!
 //! The listener settings are the reference's: `HOST` (default `127.0.0.1`)
 //! and `PORT` (default 3333), also available as flags on the `serve`
-//! subcommand. Other subcommands (the CLI port) mount at the one marked place
-//! below.
+//! subcommand. Every other subcommand is the CLI port (`src/cli/**`), whose
+//! root command carries the reference's argument-parsing quirks; `serve` is
+//! added to that root as one more subcommand.
 
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, FromArgMatches};
+use powview_server::cli::{self, Cli};
 use powview_server::{ApiState, ConfigError, ServerConfig};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
-
-/// Command-line options for the pow/view server.
-#[derive(Debug, Parser)]
-#[command(
-    version,
-    about = "A web app for browsing and managing PostgreSQL databases."
-)]
-struct Args {
-    /// What to run.
-    #[command(subcommand)]
-    command: Command,
-}
-
-/// The commands pow/view understands. The CLI phase adds the rest here.
-#[derive(Debug, Subcommand)]
-enum Command {
-    /// Start the HTTP server.
-    Serve(ServeArgs),
-    // -----------------------------------------------------------------------
-    // CLI MOUNT POINT: add `Conn`, `Token`, `Admin`, `Mcp` and the other
-    // subcommands here. Their implementations belong in `src/cli/**`, which
-    // this phase does not own.
-    // -----------------------------------------------------------------------
-}
 
 /// Options of `powview serve`.
 #[derive(Debug, clap::Args)]
@@ -48,12 +26,34 @@ struct ServeArgs {
     port: Option<u16>,
 }
 
+/// The root command: the CLI port's root (which reproduces the reference
+/// parser, including its handling of `--help`, unknown commands and unknown
+/// flags) with `serve` added as one more subcommand.
+fn root_command() -> clap::Command {
+    let serve = ServeArgs::augment_args(clap::Command::new("serve"))
+        .about("Start the HTTP server.")
+        .disable_version_flag(true)
+        // The CLI root turns clap's help flag off for every subcommand, so
+        // `serve` carries its own.
+        .arg(
+            clap::Arg::new("help")
+                .long("help")
+                .short('h')
+                .action(clap::ArgAction::Help)
+                .help("Print help."),
+        );
+    cli::command().subcommand(serve)
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
-    init_tracing();
-    let args = Args::parse();
-    match args.command {
-        Command::Serve(serve) => match run(serve).await {
+    let matches = root_command().get_matches();
+    if let Some(serve) = matches.subcommand_matches("serve") {
+        let Ok(serve) = ServeArgs::from_arg_matches(serve) else {
+            return ExitCode::FAILURE;
+        };
+        init_tracing();
+        return match run(serve).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 // The reference prints an invalid PORT exactly once, with no
@@ -65,8 +65,12 @@ async fn main() -> ExitCode {
                 }
                 ExitCode::FAILURE
             }
-        },
+        };
     }
+    // The CLI root never fails to parse: unknown input becomes an outcome
+    // that prints the reference's message.
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    cli::run(cli).await
 }
 
 /// Starts the listener and serves requests until a stop signal arrives.

@@ -27,6 +27,8 @@ pub mod export;
 pub mod health;
 pub mod import_csv;
 pub mod introspect;
+pub mod jobs;
+pub mod jobs_http;
 pub mod json_file;
 pub mod literal;
 pub mod log_tail;

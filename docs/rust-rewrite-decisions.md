@@ -208,3 +208,47 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   304. `rust-embed` (pinned since phase 0) is now active for the SPA.
 - `store::redact_secrets` became `pub` (visibility only) so 500 bodies are
   redacted the way the reference redacts them.
+
+## Background jobs (Phase 4 D) and the CLI (Phase 5 B)
+
+- The job store (`core::jobs`) keeps the reference's on-disk contract: one
+  `jobs/<id>/meta.json` per job with the same key order, 2-space printing, no
+  trailing newline, mode 0600 (job dir 0700); export and restore run through the
+  Phase 4B `dump::run_dump` / `restore::run_restore`, never
+  `export::export_table`.
+- `job_store()` is a `OnceLock` singleton and `stop_jobs()` replaces the
+  reference's `globalThis[JOBS_STOP]` hook. Rust has no process `exit` hook:
+  **the server's signal handler must call `stop_jobs()` on SIGTERM and then
+  `stop().await` (or let the process exit)**. `stop_sync` only signals the
+  runner; the kill happens on its next poll.
+- The write queue is per store, not process-wide like `json-file.server.ts`.
+  Jobs metadata keeps the serialized guarantee; other JSON files are unaffected.
+- Accepted deviations (from the delegate's report): a killed child records
+  `exitCode: -1` where Bun's `proc.kill()` (SIGTERM) records 143 — the shared
+  `run.rs` uses `Child::start_kill` (SIGKILL); a restore `meta.json` writes
+  `startedAt` before `bytes` (names and values identical, key order is not
+  semantic); numeric meta fields are `u64`/`i64`; cleanup parses RFC 3339
+  dates only; `list` orders bytewise, not `localeCompare`.
+- The CLI (`server::cli`) is a pure HTTP client, like `cli/powview.ts`: it
+  reads `POWVIEW_URL` (or `PORT`), `POWVIEW_TOKEN` or the data folder's local
+  key, and never imports store logic. `Cli` is a hand-written
+  `clap::Subcommand`/`Parser` that reconstructs the original token order from
+  clap's matches and then applies the reference `parseArgs` semantics, because
+  clap's own diagnostics differ from Bun's in exactly the cases the oracle
+  checks (`--name --help`, `-h=x`, `--`, repeated lists, bool-with-value).
+- `main.rs` builds the root from `cli::command()` and adds `serve` as one more
+  subcommand, instead of flattening the CLI into a derived enum: the reference's
+  quirks live on the root command (no clap help/version flags, a hidden
+  positional tail), so a derived root prints clap's help for `--help` and
+  fails `foo` with clap's own error. Consequences: `powview` with no args and
+  `powview --help` print the reference usage (exit 0), `powview --version` is
+  `Unknown command: --version.` like the reference, and `serve` carries an
+  explicit `--help` because the root disables clap's flag for every subcommand.
+  Tracing is initialised only for `serve`, so CLI output stays clean under
+  `RUST_LOG`.
+- `reqwest` is built without `http2`: the CLI talks HTTP/1.1 to its own server
+  and `h2` would only add code. `tower-http` sits at 0.6 for the whole
+  workspace (reqwest 0.13 requires `^0.6`; the server only uses `TraceLayer`).
+- Not yet verified: interactive TTY prompts (`rpassword` reads `/dev/tty`),
+  Ctrl-C → 130, HTTPS against a live TLS server, Windows path normalisation,
+  and SSH-tunneled jobs.

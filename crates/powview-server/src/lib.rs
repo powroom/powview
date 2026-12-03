@@ -10,6 +10,7 @@
 use axum::Router;
 use tower_http::trace::TraceLayer;
 
+pub mod cli;
 pub mod http;
 mod openapi;
 mod routes;

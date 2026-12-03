@@ -326,3 +326,50 @@ escapes, reset password, static assets with real precompressed bytes,
 `auth.json` shape and mode 0600) — status and body bytes identical except
 the Rust-only routes and ETag values. Re-verified independently at
 integration on a fresh pair of data dirs; SIGTERM exits 0.
+
+## Phase 4D + 5B (jobs store + lifecycle, CLI parity, CLI mounted)
+
+Two phases landed together. `powview-core` gains `jobs.rs` (2,106 lines: the
+on-disk job store, export/restore lifecycle through `dump`/`restore`, the
+queue pump, cancel/dismiss/download/cleanup, `stop`/`stop_sync` and the stale
+`running` reconciliation) and `jobs_http.rs` (`parseRange`); no new
+dependency. `powview-server` gains `src/cli/**` (14 files, 4,801 lines: clap
+definitions that reproduce the reference `parseArgs` quirks, table/JSON output,
+the reqwest client, every command group) and `main.rs` now builds the root from
+`cli::command()` with `serve` added as a subcommand, so the binary is both the
+server and the CLI. New direct dependencies: `reqwest 0.13.5`
+(`rustls-no-provider`, `stream`; `http2` deliberately off), `rustls 0.23.46`
+(ring/std/tls12), `tokio-util 0.7.20` (io), `chrono 0.4.45` (std/clock),
+`rpassword 7.5.5`. `tower-http` moved 0.7.1 → 0.6 so reqwest and the server
+share one version (the server only uses `trace::TraceLayer`). The lockfile
+gains 26 packages net (reqwest → hyper-util/hyper-rustls/tokio-rustls,
+rustls-native-certs, rustls-platform-verifier, webpki-root-certs; `h2` never
+enters).
+
+| Metric | Phase 5A | Phase 4D + 5B |
+| --- | --- | --- |
+| Release binary, unstripped | 4,160,216 B | **7,866,280 B** (+3,706,064 B) |
+| Release binary, stripped | 3,384,720 B | **6,545,184 B** (+3,160,464 B) |
+| `cargo test --workspace` | 581 passed | **657 passed** (+17 jobs unit, +19 jobs tests, +40 CLI) |
+| `Cargo.lock` packages | 334 | **360** |
+| `powview-core` normal tree | 307 | **307** |
+| `powview-server` normal tree | 369 | **392** |
+
+The growth is the CLI's HTTP client and argument parser, not the job store
+(`jobs.rs` is unreachable from the binary until the routes land and is dropped
+by the linker). Text bytes by crate in the unstripped binary: `core` 565 KB,
+`powview_server` 316 KB (5A HTTP + 5B CLI), `clap_builder` 200 KB,
+`rustls` + `ring` + `webpki` 317 KB, `reqwest` + `hyper` + `hyper_util` +
+`http` + `url` 370 KB, `chrono` 33 KB; 1.69 MB sits in anonymous closures and
+monomorphisations. Size tuning (`lto = "fat"`, `panic = "abort"`,
+`opt-level = "s"`) is a Phase 8 item.
+
+Oracle at integration: 4D live on a `postgres:17-alpine` container (19/19,
+including a real `pg_dump` export job whose download was restored into a fresh
+database, and both kill-on-stop paths); the CLI release binary against `bun
+cli/powview.ts` on the same Bun server and data dir, 16/16 identical (stdout,
+stderr, exit code): `--help`, `-h`, no args, unknown command, `--version`,
+`status` ± `--json`, `conn list` ± `--json`, `conn --help`, unknown option,
+missing positionals, MCP invalid JSON, and the same two commands against a dead
+server. `serve` still boots, answers `/healthz` and 401 on `/api/v1`, and
+exits 0 on SIGTERM.
