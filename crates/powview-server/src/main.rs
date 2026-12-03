@@ -1,12 +1,14 @@
 //! Entry point of the pow/view server binary.
 //!
-//! Phase 0 serves the health probe and the OpenAPI document only. The listener
-//! defaults match `server.ts` (`HOST=127.0.0.1`, `PORT=3333`); both can be set
-//! with a flag or the environment variable of the same name.
+//! The listener settings are the reference's: `HOST` (default `127.0.0.1`)
+//! and `PORT` (default 3333), also available as flags on the `serve`
+//! subcommand. Other subcommands (the CLI port) mount at the one marked place
+//! below.
 
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
+use powview_server::{ApiState, ConfigError, ServerConfig};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -17,46 +19,116 @@ use tracing_subscriber::EnvFilter;
     about = "A web app for browsing and managing PostgreSQL databases."
 )]
 struct Args {
-    /// Address to listen on.
-    #[arg(
-        long,
-        env = "HOST",
-        default_value = "127.0.0.1",
-        value_parser = clap::builder::NonEmptyStringValueParser::new()
-    )]
-    host: String,
+    /// What to run.
+    #[command(subcommand)]
+    command: Command,
+}
 
-    /// Port to listen on.
-    #[arg(
-        long,
-        env = "PORT",
-        default_value_t = 3333,
-        value_parser = clap::value_parser!(u16).range(1..)
-    )]
-    port: u16,
+/// The commands pow/view understands. The CLI phase adds the rest here.
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Start the HTTP server.
+    Serve(ServeArgs),
+    // -----------------------------------------------------------------------
+    // CLI MOUNT POINT: add `Conn`, `Token`, `Admin`, `Mcp` and the other
+    // subcommands here. Their implementations belong in `src/cli/**`, which
+    // this phase does not own.
+    // -----------------------------------------------------------------------
+}
+
+/// Options of `powview serve`.
+#[derive(Debug, clap::Args)]
+struct ServeArgs {
+    /// Address to listen on (default: HOST, else 127.0.0.1).
+    #[arg(long, env = "HOST")]
+    host: Option<String>,
+
+    /// Port to listen on (default: PORT, else 3333).
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+    port: Option<u16>,
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     init_tracing();
     let args = Args::parse();
-    match run(args).await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            tracing::error!(%error, "pow/view stopped");
-            ExitCode::FAILURE
-        }
+    match args.command {
+        Command::Serve(serve) => match run(serve).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                // The reference prints an invalid PORT exactly once, with no
+                // tracing decoration, and exits 1.
+                if let RunError::Config(config) = &error {
+                    eprintln!("{config}");
+                } else {
+                    tracing::error!(%error, "pow/view stopped");
+                }
+                ExitCode::FAILURE
+            }
+        },
     }
 }
 
 /// Starts the listener and serves requests until a stop signal arrives.
-async fn run(args: Args) -> std::io::Result<()> {
-    let listener = TcpListener::bind((args.host.as_str(), args.port)).await?;
+async fn run(args: ServeArgs) -> Result<(), RunError> {
+    let config = ServerConfig::from_env(args.host.as_deref(), args.port)?;
+    let state = ApiState::new(config.clone()).await?;
+    let router = powview_server::build_router(state.clone());
+    let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     let address = listener.local_addr()?;
-    tracing::info!(%address, "pow/view listening");
-    axum::serve(listener, powview_server::router())
-        .with_graceful_shutdown(shutdown_signal())
-        .await
+    tracing::info!("pow/view running at http://{address}");
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(state.shutdown().clone()))
+    .await?;
+    // `server.ts` forces the process out 250 ms after a stop signal, so child
+    // processes cannot keep the loop alive. The timer below does the forcing;
+    // this sleep gives it the chance before the runtime shuts down.
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    Ok(())
+}
+
+/// Anything that stops the server before it starts serving.
+#[derive(Debug)]
+enum RunError {
+    /// Invalid configuration.
+    Config(ConfigError),
+    /// The auth store or data directory could not be loaded.
+    Startup(powview_server::http::auth_store::StartupError),
+    /// The listener could not be bound or failed while serving.
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Config(error) => error.fmt(formatter),
+            Self::Startup(error) => error.fmt(formatter),
+            Self::Io(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
+
+impl From<ConfigError> for RunError {
+    fn from(error: ConfigError) -> Self {
+        Self::Config(error)
+    }
+}
+
+impl From<powview_server::http::auth_store::StartupError> for RunError {
+    fn from(error: powview_server::http::auth_store::StartupError) -> Self {
+        Self::Startup(error)
+    }
+}
+
+impl From<std::io::Error> for RunError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
 }
 
 /// Installs the log subscriber. `RUST_LOG` overrides the info-level default.
@@ -67,10 +139,22 @@ fn init_tracing() {
 
 /// Resolves when the process receives SIGINT or SIGTERM.
 ///
-/// Both streams are registered up front. If one cannot be registered the
-/// other still stops the server; if neither can, the server keeps serving
-/// instead of shutting down on an error it cannot observe.
-async fn shutdown_signal() {
+/// The reference runs the jobs stop hook, stops accepting connections, and
+/// forces an exit 250 ms later in case a child process keeps the loop alive.
+/// The hook registry and the timer are ported here.
+async fn shutdown_signal(shutdown: powview_server::ShutdownRegistry) {
+    wait_for_signal().await;
+    tracing::info!("shutdown signal received");
+    shutdown.run();
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        std::process::exit(0);
+    });
+}
+
+/// Waits for SIGINT or SIGTERM. If neither can be registered the server keeps
+/// serving instead of shutting down on an error it cannot observe.
+async fn wait_for_signal() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -103,8 +187,6 @@ async fn shutdown_signal() {
             std::future::pending::<()>().await;
         }
     }
-
-    tracing::info!("shutdown signal received");
 }
 
 /// Waits for one signal, or forever when that stream could not be registered.

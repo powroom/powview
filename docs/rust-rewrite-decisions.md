@@ -163,3 +163,48 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   constants; no access logic is duplicated.
 - HTTP wiring, pool-registry resolution and the cancel path are deferred to
   the HTTP phase by design.
+
+## HTTP server (axum, Phase 5 A)
+
+- Browser sign-in, setup, logout and password change are server-function
+  RPC in the reference (`src/api/session.functions.ts`,
+  `account.functions.ts`); its own test asserts the old
+  `/api/auth/{login,setup,logout,password}` paths answer 404. Phase 5 A
+  therefore mounts only `GET /api/auth/state` and
+  `POST /api/auth/reset-password`, exactly like `auth-api.server.ts`.
+  `AuthStore::{sign_in, set_up_first_admin, change_own_password}` exist
+  for the new REST endpoints that replace the RPC (next wave, before the
+  frontend port).
+- `/healthz` and `/api/v1/openapi.json` are Rust-only (phase 0 decisions);
+  the reference answers the OpenAPI path with 401 from its v1 gate.
+- ETag is FNV-1a 64 instead of Bun's wyhash; the `"<lowercase hex>"` format,
+  strong comparison, `W/`, `*` and 304 semantics match. Verified against
+  Bun with real precompressed `.br`/`.gz` bytes (headers and body bytes
+  identical).
+- No dynamic compression yet: only precompressed static siblings are
+  served, and no mounted response exceeded the reference's 1 KB threshold.
+  FOLLOW-UP: a tower-http `CompressionLayer` matched to the reference's
+  threshold and encodings before the first large dynamic route.
+- Bun's global `maxRequestBodySize` (200 MB, 2048 MB when import is allowed)
+  and 255 s idle timeout are not enforced; JSON bodies have the exact 1 MB
+  `body_too_large` cap. FOLLOW-UP: `DefaultBodyLimit` at the reference's
+  value when the upload routes land.
+- The environment (`POWVIEW_AUTH`, `POWVIEW_SESSION_DAYS`,
+  `POWVIEW_SECURE_COOKIES`, `POWVIEW_TRUST_PROXY`, `POWVIEW_ADMIN_USER`) is
+  captured at startup; the reference rereads it per request. Only differs
+  when the environment is mutated while running.
+- `auth.json` is loaded or created eagerly at startup: a malformed file or
+  an invalid `POWVIEW_ADMIN_USER` fails startup with the exact error, where
+  the reference starts and answers 500 per auth request. Kept deliberately
+  (fail loudly).
+- Session-version overflow saturates at `u64::MAX`; unreachable.
+- The reference sends no security headers beyond static `Cache-Control` /
+  `Vary` and checks only `Origin` (no `Sec-Fetch-Site`); matched.
+  FOLLOW-UP (enhancement): opt-in security headers.
+- Unknown `/api/*` paths and malformed percent-escapes under `/api/*` answer
+  a JSON 404 where the reference's SPA fallback answers an HTML 404 or an
+  empty 400.
+- `http-body 1.1.0` is pinned: axum otherwise adds `Content-Length: 0` to a
+  304. `rust-embed` (pinned since phase 0) is now active for the SPA.
+- `store::redact_secrets` became `pub` (visibility only) so 500 bodies are
+  redacted the way the reference redacts them.

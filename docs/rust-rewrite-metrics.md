@@ -296,3 +296,33 @@ fresh container (`540 passed; 0 failed`, the 11 ignored are the `#[ignore]`d
 certificate/SSH tests), zero `p4c_` leftovers. Phase 4 total: core 394 →
 **540** (+146: 67 dump/restore unit + 55 agent/export unit + 6 + 18 live).
 Again the stripped binary did not move.
+
+## Phase 5A (HTTP skeleton, middleware, auth API)
+
+`powview-server` grew from the 186-line skeleton to the real HTTP layer:
+`http/{mod,state,error,util,auth_store,principal,static_assets}` (middleware
+order, host allowlist, unified `ApiError`, body/cookie/origin rules, the
+cached `auth.json` store with sign-in/setup/password and the rate limiter,
+the `Authenticated` extractor, embedded assets with MIME/cache/ETag and
+gzip/br selection) and `routes/{auth,health,openapi,v1,frontend}`. New
+direct dependencies: `rust-embed` (pinned since phase 0, now active) and
+`http-body 1.1.0`; `http-body-util` and `serde_json` moved from dev to
+normal. The lockfile gains 8 packages (rust-embed, -impl, -utils,
+mime_guess, same-file, unicase, walkdir, winapi-util).
+
+| Metric | Phase 4C | Phase 5A |
+| --- | --- | --- |
+| Release binary, unstripped | 3,106,960 B | **4,160,216 B** (+1,053,256 B) |
+| Release binary, stripped | 2,506,328 B | **3,384,720 B** (+878,392 B) |
+| `cargo test --workspace` | 544 passed | **581 passed** (+37 server tests: 41 now, 20 unit + 21 router) |
+| `Cargo.lock` packages | 326 | **334** |
+| `powview-core` normal tree | 307 | **307** |
+| `powview-server` normal tree | 360 | **369** |
+
+The first phase where the binary moves: the HTTP stack, auth store and
+asset table are now reachable. Oracle: the release binary compared with
+`bun run start` on 40+ checks (auth state, methods, Origin, Host, malformed
+escapes, reset password, static assets with real precompressed bytes,
+`auth.json` shape and mode 0600) — status and body bytes identical except
+the Rust-only routes and ETag values. Re-verified independently at
+integration on a fresh pair of data dirs; SIGTERM exits 0.

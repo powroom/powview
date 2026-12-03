@@ -1796,7 +1796,7 @@ fn query_param(url: &Url, name: &str) -> String {
 /// Hides secrets in log text: the password in a `postgres://` URL, a password
 /// setting, and any known secret value. A safety net for log lines, not a
 /// parser; the patterns match `redactSecrets` in `src/lib/redact.ts`.
-pub(crate) fn redact_secrets(text: &str, secrets: &[&str]) -> String {
+pub fn redact_secrets(text: &str, secrets: &[&str]) -> String {
     let mut out = redact_url_passwords(text);
     out = redact_password_settings(&out);
     for secret in secrets {
