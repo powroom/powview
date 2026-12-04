@@ -63,6 +63,7 @@ md5 `6d9d227b...`).
 | Grid page, 100 rows, p50 / p95 | **1.88 / 2.50 ms** | 3.17 / 4.50 ms | 1.8× / 1.8× faster |
 | `POST /api/v1/query`, 100 rows, p50 / p95 | **2.55 / 3.57 ms** | 3.59 / 5.15 ms | 1.4× / 1.4× faster |
 | List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
+| Throughput, `/api/v1/query`, 16 connections | **1,510 req/s** | 1,030 req/s | 1.5× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
 | Source | 82,744 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
 | Tests | 752 `cargo test` | 1,610 `bun test` | — |
@@ -84,9 +85,10 @@ Notes:
   spawn → first 200 on `/api/auth/state`, then `VmRSS` at 2.5 s. Phase 8's
   colder run measured 29.7 ms (Rust) vs 1,024 ms (Bun); the direction and the
   order of magnitude are stable, the absolute numbers are not.
-- Latency excludes network beyond loopback and is sequential, not throughput
-  under concurrency. The Rust binary uses the default `opt-level`; the rejected
-  `opt-level = "s"` build was 31% smaller but 18–49% slower (Phase 8).
+- Latency excludes network beyond loopback and is sequential; the throughput
+  row is a separate 16-connection run (see Phase 10). The Rust binary uses the
+  default `opt-level`; the rejected `opt-level = "s"` build was 31% smaller but
+  18–49% slower (Phase 8).
 - Rust is bigger in source lines because the reference leans on TanStack,
   Zod, React and Node APIs that the Rust tree spells out (validation, HTTP
   client, jobs, CLI). Release builds are slower: 5–6.5 min with fat LTO,
@@ -807,3 +809,30 @@ Details verified at integration:
 Not measured: the old Bun image size on this machine (not rebuilt), the arm64
 image build time on a native arm runner, and a real `npx powview` against a
 published release (the workflow and a local release fixture cover it).
+
+### Throughput under concurrency (Phase 10)
+
+The Phase 8 numbers are sequential. This run adds load: `oha 1.17.0`, 16
+keep-alive connections, 8 seconds per measurement, both servers on the same
+box against the same 5,000-row `public.p10_perf_orders` table and byte-identical
+data folders. Two passes per side, interleaved; the table uses the first pass
+and the second agreed within 3% on requests/s (Bun 1,036, Rust 1,531).
+
+| Workload | Rust req/s | Rust p50 / p95 / p99 | Bun req/s | Bun p50 / p95 / p99 |
+| --- | --- | --- | --- | --- |
+| `GET /api/auth/state` | **36,898** | 0.42 / 0.70 / 0.93 ms | 16,162 | 0.84 / 1.77 / 2.89 ms |
+| `GET /` (SPA shell) | **40,819** | 0.31 / 0.86 / 1.60 ms | 3,478 | 3.90 / 7.87 / 11.89 ms |
+| `POST /api/v1/query`, 100 rows | **1,490** | 10.40 / 14.29 / 17.75 ms | 1,023 | 14.42 / 22.98 / 30.43 ms |
+
+Both sides returned 0% failed requests. The query spends most of its time in
+PostgreSQL, so the gap is smaller than on the in-process endpoints; the static
+shell is the widest gap because the Rust binary serves an embedded, already
+compressed table instead of stat-ing and reading `dist/client` per request.
+The shells are not the same bytes (Rust 2,415 B from `dist/spa`, reference
+1,057 B from `dist/client`), so that row compares each server's own page, not
+identical bodies.
+
+Method: `POWVIEW_DATA_DIR` copies of one seed folder, local-key auth, ports
+34961/34962, `POWVIEW_UPDATE_CHECK=off`, container `p10-pg`
+(`postgres:17-alpine`, `127.0.0.1:55480`). Table and container removed
+afterwards; data folders left in `/tmp/p10` (not part of the repo).
