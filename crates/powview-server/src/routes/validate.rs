@@ -4,6 +4,11 @@
 //! `src/lib/schema.ts`; this module reproduces the messages `parseBody` puts in
 //! the `invalid_request` error (`"<path>: <message>"`). Unknown object keys are
 //! dropped, like a non-strict schema object.
+//!
+//! The primitive checks live in [`crate::routes::zod`] and are shared with the
+//! REST route groups; this module keeps only the data-route schemas built on
+//! top of them (`filterSchema`, `sortSchema`, `rowsRequest`, `applyChanges`,
+//! the SQL requests and the `string | boolean | null` cell unions).
 
 use axum::http::HeaderMap;
 use powview_core::apply::{EditValue, OrderedMap, RowChanges, RowKey};
@@ -12,6 +17,7 @@ use serde_json::{Map, Value};
 
 use crate::http::error::ApiError;
 use crate::http::util::read_json;
+use crate::routes::zod;
 
 /// Largest accepted SQL text: 5,000,000 code points (`sql: s.string().max(5_000_000)`).
 pub const MAX_SQL_CHARS: usize = 5_000_000;
@@ -24,60 +30,11 @@ pub async fn read_object(
     body: axum::body::Body,
 ) -> Result<Map<String, Value>, ApiError> {
     let value = read_json(headers, body).await?;
-    match value {
-        Value::Object(object) => Ok(object),
-        other => Err(invalid_type("", "object", Some(&other))),
-    }
-}
-
-fn received(value: Option<&Value>) -> String {
-    match value {
-        None => "undefined".to_owned(),
-        Some(Value::Null) => "null".to_owned(),
-        Some(Value::Array(_)) => "array".to_owned(),
-        Some(Value::Bool(_)) => "boolean".to_owned(),
-        Some(Value::Number(_)) => "number".to_owned(),
-        Some(Value::String(_)) => "string".to_owned(),
-        Some(Value::Object(_)) => "object".to_owned(),
-    }
-}
-
-fn with_path(path: &str, message: String) -> ApiError {
-    if path.is_empty() {
-        ApiError::bad_request(message)
-    } else {
-        ApiError::bad_request(format!("{path}: {message}"))
-    }
-}
-
-fn invalid_type(path: &str, expected: &str, value: Option<&Value>) -> ApiError {
-    with_path(
-        path,
-        format!(
-            "Invalid input: expected {expected}, received {}",
-            received(value)
-        ),
-    )
-}
-
-fn array_value<'a>(
-    object: &'a Map<String, Value>,
-    key: &str,
-    path: &str,
-) -> Result<&'a Vec<Value>, ApiError> {
-    let field_path = join(path, key);
-    match object.get(key) {
-        Some(Value::Array(items)) => Ok(items),
-        other => Err(invalid_type(&field_path, "array", other)),
-    }
+    Ok(zod::object(&value, "")?.clone())
 }
 
 fn string_value(object: &Map<String, Value>, key: &str, path: &str) -> Result<String, ApiError> {
-    let field_path = join(path, key);
-    match object.get(key) {
-        Some(Value::String(text)) => Ok(text.clone()),
-        other => Err(invalid_type(&field_path, "string", other)),
-    }
+    Ok(zod::string(object, key, path)?.to_owned())
 }
 
 fn optional_string(
@@ -85,49 +42,7 @@ fn optional_string(
     key: &str,
     path: &str,
 ) -> Result<Option<String>, ApiError> {
-    match object.get(key) {
-        None => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        other => Err(invalid_type(&join(path, key), "string", other)),
-    }
-}
-
-fn bool_value(object: &Map<String, Value>, key: &str, path: &str) -> Result<bool, ApiError> {
-    match object.get(key) {
-        Some(Value::Bool(value)) => Ok(*value),
-        other => Err(invalid_type(&join(path, key), "boolean", other)),
-    }
-}
-
-fn integer_value(object: &Map<String, Value>, key: &str, path: &str) -> Result<i64, ApiError> {
-    let field_path = join(path, key);
-    match object.get(key) {
-        Some(Value::Number(number)) => {
-            let Some(value) = number.as_f64() else {
-                return Err(invalid_type(&field_path, "number", object.get(key)));
-            };
-            if !value.is_finite() {
-                return Err(invalid_type(&field_path, "number", object.get(key)));
-            }
-            if value.fract() != 0.0 {
-                return Err(ApiError::bad_request(format!(
-                    "{field_path}: Invalid input: expected int, received number"
-                )));
-            }
-            if value > 9_007_199_254_740_991.0 {
-                return Err(ApiError::bad_request(format!(
-                    "{field_path}: Too big: expected int to be <=9007199254740991"
-                )));
-            }
-            if value < -9_007_199_254_740_991.0 {
-                return Err(ApiError::bad_request(format!(
-                    "{field_path}: Too small: expected int to be >=-9007199254740991"
-                )));
-            }
-            Ok(value as i64)
-        }
-        other => Err(invalid_type(&field_path, "number", other)),
-    }
+    Ok(zod::optional_string(object, key, path)?.map(str::to_owned))
 }
 
 fn ranged_integer(
@@ -137,19 +52,10 @@ fn ranged_integer(
     min: i64,
     max: i64,
 ) -> Result<i64, ApiError> {
-    let value = integer_value(object, key, path)?;
-    let field_path = join(path, key);
-    if value < min {
-        return Err(ApiError::bad_request(format!(
-            "{field_path}: Too small: expected number to be >={min}"
-        )));
+    match object.get(key) {
+        Some(value) => zod::int_range_api(value, &zod::join(path, key), min, max),
+        None => Err(zod::type_error(&zod::join(path, key), "number", None)),
     }
-    if value > max {
-        return Err(ApiError::bad_request(format!(
-            "{field_path}: Too big: expected number to be <={max}"
-        )));
-    }
-    Ok(value)
 }
 
 fn string_max(
@@ -159,12 +65,7 @@ fn string_max(
     max: usize,
 ) -> Result<String, ApiError> {
     let value = string_value(object, key, path)?;
-    if value.chars().count() > max {
-        return Err(ApiError::bad_request(format!(
-            "{}: Too big: expected string to have <={max} characters",
-            join(path, key)
-        )));
-    }
+    zod::max_chars(&value, max, &zod::join(path, key))?;
     Ok(value)
 }
 
@@ -174,46 +75,11 @@ fn enum_value(
     path: &str,
     values: &[&str],
 ) -> Result<String, ApiError> {
-    let field_path = join(path, key);
-    let Some(Value::String(text)) = object.get(key) else {
-        return Err(invalid_enum(&field_path, values));
-    };
-    if values.contains(&text.as_str()) {
-        Ok(text.clone())
-    } else {
-        Err(invalid_enum(&field_path, values))
-    }
-}
-
-fn invalid_enum(path: &str, values: &[&str]) -> ApiError {
-    let list = values
-        .iter()
-        .map(|value| format!("\"{value}\""))
-        .collect::<Vec<_>>()
-        .join("|");
-    with_path(path, format!("Invalid option: expected one of {list}"))
-}
-
-fn join(path: &str, key: &str) -> String {
-    if path.is_empty() {
-        key.to_owned()
-    } else {
-        format!("{path}.{key}")
-    }
-}
-
-fn index_path(path: &str, index: usize) -> String {
-    if path.is_empty() {
-        index.to_string()
-    } else {
-        format!("{path}.{index}")
-    }
+    Ok(zod::enum_field(object, key, values, path)?.to_owned())
 }
 
 fn filter(value: &Value, path: &str) -> Result<Filter, ApiError> {
-    let Value::Object(object) = value else {
-        return Err(invalid_type(path, "object", Some(value)));
-    };
+    let object = zod::object(value, path)?;
     let column = string_value(object, "column", path)?;
     let op = enum_value(
         object,
@@ -255,9 +121,7 @@ fn filter(value: &Value, path: &str) -> Result<Filter, ApiError> {
 }
 
 fn sort(value: &Value, path: &str) -> Result<Sort, ApiError> {
-    let Value::Object(object) = value else {
-        return Err(invalid_type(path, "object", Some(value)));
-    };
+    let object = zod::object(value, path)?;
     let column = string_value(object, "column", path)?;
     let direction = enum_value(object, "direction", path, &["asc", "desc"])?;
     Ok(Sort {
@@ -270,21 +134,26 @@ fn sort(value: &Value, path: &str) -> Result<Sort, ApiError> {
     })
 }
 
+/// `path.key.index`, the path an array element reports.
+fn element_path(path: &str, key: &str, index: usize) -> String {
+    zod::join(&zod::join(path, key), &index.to_string())
+}
+
 fn filters(object: &Map<String, Value>, path: &str) -> Result<Vec<Filter>, ApiError> {
-    let items = array_value(object, "filters", path)?;
+    let items = zod::array(object, "filters", path)?;
     items
         .iter()
         .enumerate()
-        .map(|(index, item)| filter(item, &index_path(&join(path, "filters"), index)))
+        .map(|(index, item)| filter(item, &element_path(path, "filters", index)))
         .collect()
 }
 
 fn sorts(object: &Map<String, Value>, path: &str) -> Result<Vec<Sort>, ApiError> {
-    let items = array_value(object, "sort", path)?;
+    let items = zod::array(object, "sort", path)?;
     items
         .iter()
         .enumerate()
-        .map(|(index, item)| sort(item, &index_path(&join(path, "sort"), index)))
+        .map(|(index, item)| sort(item, &element_path(path, "sort", index)))
         .collect()
 }
 
@@ -357,7 +226,7 @@ fn cell(value: &Value, path: &str) -> Result<powview_core::rows::Cell, ApiError>
         Value::String(value) => Ok(powview_core::rows::Cell::Text(value.clone())),
         // The reference's union of string | boolean | null reports one
         // generic issue when no branch passes its type check.
-        _ => Err(with_path(path, "Invalid input".to_owned())),
+        _ => Err(ApiError::bad_request(zod::at(path, "Invalid input"))),
     }
 }
 
@@ -365,12 +234,12 @@ fn record_cells(
     value: &Value,
     path: &str,
 ) -> Result<OrderedMap<powview_core::rows::Cell>, ApiError> {
-    let Value::Object(object) = value else {
-        return Err(invalid_type(path, "record", Some(value)));
-    };
+    let object = value
+        .as_object()
+        .ok_or_else(|| zod::type_error(path, "record", Some(value)))?;
     let mut cells = OrderedMap::new();
     for (key, value) in object {
-        cells.insert(key.clone(), cell(value, &join(path, key))?);
+        cells.insert(key.clone(), cell(value, &zod::join(path, key))?);
     }
     Ok(cells)
 }
@@ -389,17 +258,17 @@ fn edit_value(value: &Value, path: &str) -> Result<EditValue, ApiError> {
         Value::String(value) => Ok(EditValue::Value(powview_core::rows::Cell::Text(
             value.clone(),
         ))),
-        _ => Err(with_path(path, "Invalid input".to_owned())),
+        _ => Err(ApiError::bad_request(zod::at(path, "Invalid input"))),
     }
 }
 
 fn record_edit_values(value: &Value, path: &str) -> Result<OrderedMap<EditValue>, ApiError> {
-    let Value::Object(object) = value else {
-        return Err(invalid_type(path, "record", Some(value)));
-    };
+    let object = value
+        .as_object()
+        .ok_or_else(|| zod::type_error(path, "record", Some(value)))?;
     let mut values = OrderedMap::new();
     for (key, value) in object {
-        values.insert(key.clone(), edit_value(value, &join(path, key))?);
+        values.insert(key.clone(), edit_value(value, &zod::join(path, key))?);
     }
     Ok(values)
 }
@@ -411,63 +280,63 @@ pub fn row_changes(object: &Map<String, Value>) -> Result<(String, String, RowCh
     let table = string_value(object, "table", "")?;
 
     let updates_path = "updates";
-    let updates = array_value(object, "updates", "")?
+    let updates = zod::array(object, "updates", "")?
         .iter()
         .enumerate()
         .map(|(index, value)| {
-            let path = index_path(updates_path, index);
+            let path = element_path("", updates_path, index);
             let Value::Object(entry) = value else {
-                return Err(invalid_type(&path, "object", Some(value)));
+                return Err(zod::type_error(&path, "object", Some(value)));
             };
             let key = record_cells(
                 entry
                     .get("key")
-                    .ok_or_else(|| invalid_type(&join(&path, "key"), "record", None))?,
-                &join(&path, "key"),
+                    .ok_or_else(|| zod::type_error(&zod::join(&path, "key"), "record", None))?,
+                &zod::join(&path, "key"),
             )?;
             let values = record_cells(
                 entry
                     .get("values")
-                    .ok_or_else(|| invalid_type(&join(&path, "values"), "record", None))?,
-                &join(&path, "values"),
+                    .ok_or_else(|| zod::type_error(&zod::join(&path, "values"), "record", None))?,
+                &zod::join(&path, "values"),
             )?;
             Ok(powview_core::apply::UpdateChange { key, values })
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     let inserts_path = "inserts";
-    let inserts = array_value(object, "inserts", "")?
+    let inserts = zod::array(object, "inserts", "")?
         .iter()
         .enumerate()
         .map(|(index, value)| {
-            let path = index_path(inserts_path, index);
+            let path = element_path("", inserts_path, index);
             let Value::Object(entry) = value else {
-                return Err(invalid_type(&path, "object", Some(value)));
+                return Err(zod::type_error(&path, "object", Some(value)));
             };
             let values = record_edit_values(
                 entry
                     .get("values")
-                    .ok_or_else(|| invalid_type(&join(&path, "values"), "record", None))?,
-                &join(&path, "values"),
+                    .ok_or_else(|| zod::type_error(&zod::join(&path, "values"), "record", None))?,
+                &zod::join(&path, "values"),
             )?;
             Ok(powview_core::apply::InsertChange { values })
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     let deletes_path = "deletes";
-    let deletes = array_value(object, "deletes", "")?
+    let deletes = zod::array(object, "deletes", "")?
         .iter()
         .enumerate()
         .map(|(index, value)| {
-            let path = index_path(deletes_path, index);
+            let path = element_path("", deletes_path, index);
             let Value::Object(entry) = value else {
-                return Err(invalid_type(&path, "object", Some(value)));
+                return Err(zod::type_error(&path, "object", Some(value)));
             };
             let key: RowKey = record_cells(
                 entry
                     .get("key")
-                    .ok_or_else(|| invalid_type(&join(&path, "key"), "record", None))?,
-                &join(&path, "key"),
+                    .ok_or_else(|| zod::type_error(&zod::join(&path, "key"), "record", None))?,
+                &zod::join(&path, "key"),
             )?;
             Ok(powview_core::apply::DeleteChange { key })
         })
@@ -506,7 +375,7 @@ pub fn explain_sql(
 ) -> Result<(String, String, String, bool, String), ApiError> {
     let (connection_id, database) = target(object)?;
     let sql = string_max(object, "sql", "", MAX_SQL_CHARS)?;
-    let analyze = bool_value(object, "analyze", "")?;
+    let analyze = zod::boolean(object, "analyze", "")?;
     let execution_id = string_value(object, "executionId", "")?;
     Ok((connection_id, database, sql, analyze, execution_id))
 }

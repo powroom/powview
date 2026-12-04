@@ -19,7 +19,7 @@ use axum::routing::any;
 use powview_core::health;
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
 use crate::http::util::{empty_response, guard_mutation, query_param};
 use crate::routes::activity::pool_error;
@@ -61,18 +61,8 @@ async fn route(
         return Err(ApiError::method_not_allowed(&["GET"]));
     }
     guard_mutation(method, headers, uri)?;
-    require_auth(&state, headers).await?;
+    require_browser_user(&state, headers).await?;
     health(state, uri).await
-}
-
-/// Requires a resolved principal after the endpoint and mutation checks.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        // The reference's browser gate checks the session cookie only: an
-        // API token is not a credential here, whatever its scope.
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
-    }
 }
 
 /// `GET /api/database-health` → `DatabaseHealth`.

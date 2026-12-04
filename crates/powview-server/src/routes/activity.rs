@@ -27,10 +27,14 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
-use crate::http::util::{empty_response, guard_mutation, query_param, read_json};
-use crate::routes::zod;
+use crate::http::util::{empty_response, guard_mutation};
+use crate::routes::input;
+
+mod body;
+
+use self::body::SignalBackendInput;
 
 /// The `listActivityFn` input.
 #[derive(Debug)]
@@ -88,7 +92,7 @@ async fn route(
                 return Err(ApiError::method_not_allowed(&["GET"]));
             }
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             list(state, uri).await
         }
         "signal" => {
@@ -96,20 +100,10 @@ async fn route(
                 return Err(ApiError::method_not_allowed(&["POST"]));
             }
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             signal(state, headers, body).await
         }
         _ => Err(ApiError::not_found("No such activity endpoint.")),
-    }
-}
-
-/// Requires a resolved principal after the endpoint and mutation checks.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        // The reference's browser gate checks the session cookie only: an
-        // API token is not a credential here, whatever its scope.
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
     }
 }
 
@@ -161,8 +155,7 @@ pub(crate) async fn signal(
     headers: &HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let value = read_json(headers, body).await?;
-    let signal = signal_from_json(&value)?;
+    let signal: SignalBackendInput = input::read_json_body(headers, body).await?;
     let connection = {
         let id = signal.connection_id.clone();
         tokio::task::spawn_blocking(move || store::get_connection(&id))
@@ -205,59 +198,11 @@ pub(crate) async fn signal(
 
 /// The `listActivity` schema from the query string.
 fn list_input_from_query(uri: &axum::http::Uri) -> Result<ListActivityInput, ApiError> {
-    let mut object = serde_json::Map::new();
-    if let Some(value) = query_param(uri, "connectionId") {
-        object.insert("connectionId".to_owned(), serde_json::Value::String(value));
-    }
-    if let Some(value) = query_param(uri, "database") {
-        object.insert("database".to_owned(), serde_json::Value::String(value));
-    }
-    if let Some(value) = query_param(uri, "allDatabases") {
-        let value = match value.as_str() {
-            "true" => serde_json::Value::Bool(true),
-            "false" => serde_json::Value::Bool(false),
-            other => serde_json::Value::String(other.to_owned()),
-        };
-        object.insert("allDatabases".to_owned(), value);
-    }
-    let value = serde_json::Value::Object(object);
-    let object = zod::object(&value, "")?;
     Ok(ListActivityInput {
-        connection_id: zod::string(object, "connectionId", "")?.to_owned(),
-        database: zod::string(object, "database", "")?.to_owned(),
-        all_databases: zod::boolean(object, "allDatabases", "")?,
+        connection_id: input::string(uri, "connectionId")?,
+        database: input::string(uri, "database")?,
+        all_databases: input::boolean(uri, "allDatabases")?,
     })
-}
-
-/// The `signalBackend` schema.
-fn signal_from_json(value: &serde_json::Value) -> Result<SignalBackendInput, ApiError> {
-    let object = zod::object(value, "")?;
-    let connection_id = zod::string(object, "connectionId", "")?.to_owned();
-    let database = zod::string(object, "database", "")?.to_owned();
-    let pid = match object.get("pid") {
-        Some(value) => zod::positive_integer(value, "pid")?,
-        None => {
-            return Err(ApiError::bad_request(
-                "pid: Invalid input: expected number, received undefined",
-            ));
-        }
-    };
-    let action = zod::enum_field(object, "action", &["cancel", "terminate"], "")?.to_owned();
-    Ok(SignalBackendInput {
-        connection_id,
-        database,
-        pid,
-        action,
-    })
-}
-
-/// The validated `signalBackend` input.
-#[derive(Debug)]
-struct SignalBackendInput {
-    connection_id: String,
-    database: String,
-    pid: i64,
-    action: String,
 }
 
 /// The reference's store errors: a missing connection is a 404.
@@ -291,6 +236,7 @@ pub fn router() -> Router<ApiState> {
 mod tests {
     use serde_json::json;
 
+    use super::body::signal_from_json;
     use super::*;
 
     fn uri(query: &str) -> axum::http::Uri {

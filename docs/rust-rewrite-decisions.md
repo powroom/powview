@@ -310,3 +310,22 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   must be published before users run a new npm version; Windows is x64 only; macOS binaries are
   unsigned (no Apple Developer certificate), so Gatekeeper may require an explicit allow on
   first run.
+
+## Rust-native route layer (Phase 11A)
+
+- The browser gate is one function, `require_browser_user`, not an extractor.
+  The reference checks the endpoint and method, then `guardMutation`, and only
+  then the session; an extractor runs before the handler and would turn an
+  unknown path or a wrong method into 401 instead of 404/405/403. The function
+  keeps the order and the exact 401 body; 11 copies became one.
+- Request DTOs deserialize through `#[serde(try_from = "Value")]` so the zod
+  messages and edge semantics (unknown keys ignored, `true`/`false` strings for
+  query booleans, integral numbers) stay byte-identical. `routes/input.rs` is
+  the only place that reads a JSON body or a query value for these routes.
+- `validate.rs` is now a thin owned-value adapter over `zod.rs`; the duplicate
+  primitives were deleted rather than kept for call-site convenience.
+- `Value` remains where the data is genuinely dynamic: MCP tool arguments, SQL
+  result cells, CSV import mappings and job logs. OpenAPI-only fields stay
+  `Option<Value>` because changing them would change the generated document.
+- No new dependency and no public route change; the refactor is guarded by the
+  existing byte fixtures and the live PostgreSQL suite.

@@ -13,13 +13,14 @@ use axum::extract::{OriginalUri, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::any;
-use powview_core::audit;
+use powview_core::audit::{self, AuditAccess, AuditEntry, AuditSource, RowCount};
+use serde::Serialize;
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
-use crate::http::util::{empty_response, guard_mutation, query_param};
-use crate::routes::zod;
+use crate::http::util::{empty_response, guard_mutation};
+use crate::routes::input;
 
 /// One `/api/audit` request.
 pub(crate) async fn handle(
@@ -54,18 +55,8 @@ async fn route(
         return Err(ApiError::method_not_allowed(&["GET"]));
     }
     guard_mutation(method, headers, uri)?;
-    require_auth(&state, headers).await?;
+    require_browser_user(&state, headers).await?;
     list(uri).await
-}
-
-/// Requires a resolved principal after the endpoint and mutation checks.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        // The reference's browser gate checks the session cookie only: an
-        // API token is not a credential here, whatever its scope.
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
-    }
 }
 
 /// `GET /api/audit` → `AuditEntry[]`, newest first.
@@ -85,48 +76,80 @@ pub(crate) async fn list(uri: &axum::http::Uri) -> Result<Response, ApiError> {
     let entries = audit::read_audit(limit)
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let entries: Vec<serde_json::Value> = entries.iter().map(audit_json).collect();
+    let entries: Vec<AuditEntryBody> = entries.iter().map(AuditEntryBody::from).collect();
     json_response(&entries, StatusCode::OK)
 }
 
 /// The `listAudit` schema: a required whole number from 1 to 1000.
 fn limit_from_query(uri: &axum::http::Uri) -> Result<usize, ApiError> {
-    let Some(raw) = query_param(uri, "limit") else {
-        return Err(ApiError::bad_request(
-            "limit: Invalid input: expected number, received undefined",
-        ));
-    };
-    let value = match raw.parse::<f64>() {
-        Ok(number) if number.is_finite() => serde_json::json!(number),
-        _ => serde_json::Value::String(raw),
-    };
-    let limit = match value {
-        serde_json::Value::Number(_) => zod::int_range_api(&value, "limit", 1, 1000)?,
-        _ => {
-            return Err(ApiError::bad_request(format!(
-                "limit: Invalid input: expected number, received {}",
-                zod::received(&value)
-            )));
-        }
-    };
-    Ok(limit as usize)
+    Ok(input::int_js(uri, "limit", 1, 1000)? as usize)
 }
 
-/// One audit entry as `JSON.stringify` would print it.
-///
-/// JavaScript has one number type, so an integral `durationMs` read back from
-/// `audit.jsonl` prints without a decimal point; serde prints `3.0` for an
-/// `f64`. Normalising integral values keeps the reference's bytes.
-fn audit_json(entry: &powview_core::audit::AuditEntry) -> serde_json::Value {
-    let mut value = serde_json::to_value(entry).unwrap_or(serde_json::Value::Null);
-    if let Some(duration) = value.get_mut("durationMs")
-        && let Some(number) = duration.as_f64()
-        && number.fract() == 0.0
-        && let Ok(integer) = i64::try_from(number as i128)
-    {
-        *duration = serde_json::Value::Number(integer.into());
+/// One audit entry in the reference's field order.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuditEntryBody {
+    at: String,
+    source: AuditSource,
+    actor: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token_id: Option<String>,
+    connection_id: String,
+    connection_name: String,
+    database: String,
+    access: AuditAccess,
+    sql: String,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "row_count_is_absent")]
+    row_count: RowCount,
+    duration_ms: JsNumber,
+}
+
+impl From<&AuditEntry> for AuditEntryBody {
+    fn from(entry: &AuditEntry) -> Self {
+        Self {
+            at: entry.at.clone(),
+            source: entry.source,
+            actor: entry.actor.clone(),
+            token_id: entry.token_id.clone(),
+            connection_id: entry.connection_id.clone(),
+            connection_name: entry.connection_name.clone(),
+            database: entry.database.clone(),
+            access: entry.access,
+            sql: entry.sql.clone(),
+            ok: entry.ok,
+            error: entry.error.clone(),
+            row_count: entry.row_count,
+            duration_ms: JsNumber(entry.duration_ms),
+        }
     }
-    value
+}
+
+fn row_count_is_absent(value: &RowCount) -> bool {
+    matches!(value, RowCount::Absent)
+}
+
+/// A number printed the way `JSON.stringify` prints JavaScript numbers: an
+/// integral value has no decimal point, so `3.0` is `3`.
+#[derive(Debug)]
+struct JsNumber(f64);
+
+impl Serialize for JsNumber {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let value = self.0;
+        if value.is_finite()
+            && value.fract() == 0.0
+            && let Ok(integer) = i64::try_from(value as i128)
+        {
+            return serializer.serialize_i64(integer);
+        }
+        serializer.serialize_f64(value)
+    }
 }
 
 /// The group's routes.

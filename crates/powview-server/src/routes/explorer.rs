@@ -13,13 +13,16 @@ use axum::extract::{OriginalUri, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::Response;
 use axum::routing::any;
-use serde_json::{Map, Value};
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
-use crate::http::util::{decode_path, empty_response, guard_mutation, query_param, read_json};
-use crate::routes::zod;
+use crate::http::util::{decode_path, empty_response, guard_mutation};
+use crate::routes::{input, zod};
+
+mod body;
+
+use self::body::ReferenceLabelsRequest;
 
 /// One request.
 pub(crate) async fn handle(
@@ -59,62 +62,62 @@ async fn route(
     match (method.as_str(), segments.as_slice()) {
         ("GET", ["server-info"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             server_info(&state, uri).await
         }
         ("GET", ["schemas"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             schemas(&state, uri).await
         }
         ("GET", ["schema-objects"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             schema_objects(&state, uri).await
         }
         ("GET", ["relations"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             relations(&state, uri).await
         }
         ("GET", ["relation-details"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             relation_details(&state, uri).await
         }
         ("GET", ["relation-ddl"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             relation_ddl(&state, uri).await
         }
         ("GET", ["object-definition"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             object_definition(&state, uri).await
         }
         ("GET", ["completion-schema"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             completion_schema(&state, uri).await
         }
         ("GET", ["database-overview"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             database_overview(&state, uri).await
         }
         ("GET", ["lookup-references"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             lookup_references(&state, uri).await
         }
         ("POST", ["reference-labels"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             reference_labels(&state, headers, body).await
         }
         ("GET", ["diagram"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             diagram(&state, uri).await
         }
         _ => {
@@ -141,36 +144,6 @@ async fn route(
     }
 }
 
-/// Requires a resolved user, like the other browser routes: an API token is
-/// not a credential here, whatever its scope.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
-    }
-}
-
-/// A query value as the JSON value it denotes, or the string itself, so numeric
-/// params validate like the deserialized reference inputs (`?limit=10` is the
-/// number 10; `?limit=abc` stays a string and fails the number check).
-fn query_number(value: &Value) -> Value {
-    match value {
-        Value::String(text) => serde_json::from_str(text).unwrap_or_else(|_| value.clone()),
-        _ => value.clone(),
-    }
-}
-
-/// Builds `{ key: value }` from the query string for the required keys.
-fn query_object(uri: &Uri, keys: &[&str]) -> Map<String, Value> {
-    let mut object = Map::new();
-    for key in keys {
-        if let Some(value) = query_param(uri, key) {
-            object.insert((*key).to_owned(), Value::String(value));
-        }
-    }
-    object
-}
-
 /// Maps a core failure to the reference's 500 shape (the reference throws).
 fn db_error(error: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(error.to_string())
@@ -178,10 +151,9 @@ fn db_error(error: impl std::fmt::Display) -> ApiError {
 
 /// The `{ connectionId, database }` target of most reads.
 fn target(uri: &Uri) -> Result<(String, String), ApiError> {
-    let object = query_object(uri, &["connectionId", "database"]);
     Ok((
-        zod::string(&object, "connectionId", "")?.to_owned(),
-        zod::string(&object, "database", "")?.to_owned(),
+        input::string(uri, "connectionId")?,
+        input::string(uri, "database")?,
     ))
 }
 
@@ -237,12 +209,10 @@ pub(crate) async fn schemas(state: &ApiState, uri: &Uri) -> Result<Response, Api
     )
 )]
 pub(crate) async fn schema_objects(state: &ApiState, uri: &Uri) -> Result<Response, ApiError> {
-    let object = query_object(uri, &["connectionId", "database", "schema"]);
-    let connection_id = zod::string(&object, "connectionId", "")?;
-    let database = zod::string(&object, "database", "")?;
-    let schema = zod::string(&object, "schema", "")?;
-    let pooled = crate::routes::data_common::pool_for(state, connection_id, database).await?;
-    let objects = powview_core::introspect::list_schema_objects(pooled.pool(), schema)
+    let (connection_id, database) = target(uri)?;
+    let schema = input::string(uri, "schema")?;
+    let pooled = crate::routes::data_common::pool_for(state, &connection_id, &database).await?;
+    let objects = powview_core::introspect::list_schema_objects(pooled.pool(), &schema)
         .await
         .map_err(db_error)?;
     json_response(&objects, StatusCode::OK)
@@ -290,12 +260,12 @@ pub(crate) async fn relation_details(state: &ApiState, uri: &Uri) -> Result<Resp
 
 /// The `{ connectionId, database, schema, table }` target.
 fn relation_target(uri: &Uri) -> Result<(String, String, String, String), ApiError> {
-    let object = query_object(uri, &["connectionId", "database", "schema", "table"]);
+    let (connection_id, database) = target(uri)?;
     Ok((
-        zod::string(&object, "connectionId", "")?.to_owned(),
-        zod::string(&object, "database", "")?.to_owned(),
-        zod::string(&object, "schema", "")?.to_owned(),
-        zod::string(&object, "table", "")?.to_owned(),
+        connection_id,
+        database,
+        input::string(uri, "schema")?,
+        input::string(uri, "table")?,
     ))
 }
 
@@ -331,15 +301,9 @@ pub(crate) async fn relation_ddl(state: &ApiState, uri: &Uri) -> Result<Response
     )
 )]
 pub(crate) async fn object_definition(state: &ApiState, uri: &Uri) -> Result<Response, ApiError> {
-    let object = query_object(uri, &["connectionId", "database", "kind", "oid"]);
-    let connection_id = zod::string(&object, "connectionId", "")?;
-    let database = zod::string(&object, "database", "")?;
-    let kind = zod::enum_field(&object, "kind", &["function", "type"], "")?;
-    let oid_value = zod::get(&object, "oid").ok_or_else(|| {
-        ApiError::bad_request("oid: Invalid input: expected number, received undefined")
-    })?;
-    let oid_value = query_number(oid_value);
-    let oid_number = zod::integer(&oid_value, "oid").map_err(zod::Issue::into_error)?;
+    let (connection_id, database) = target(uri)?;
+    let kind = input::enum_field(uri, "kind", &["function", "type"])?;
+    let oid_number = input::integer(uri, "oid")?;
     // The validator accepts any safe integer; PostgreSQL object ids are 32-bit.
     // A larger number fails the way the reference's query does.
     let oid = i32::try_from(oid_number).map_err(|_| {
@@ -347,7 +311,7 @@ pub(crate) async fn object_definition(state: &ApiState, uri: &Uri) -> Result<Res
             "value \"{oid_number}\" is out of range for type oid"
         ))
     })?;
-    let pooled = crate::routes::data_common::pool_for(state, connection_id, database).await?;
+    let pooled = crate::routes::data_common::pool_for(state, &connection_id, &database).await?;
     let definition = if kind == "function" {
         powview_core::introspect::get_function_definition(pooled.pool(), oid)
             .await
@@ -412,39 +376,20 @@ pub(crate) async fn database_overview(state: &ApiState, uri: &Uri) -> Result<Res
     )
 )]
 pub(crate) async fn lookup_references(state: &ApiState, uri: &Uri) -> Result<Response, ApiError> {
-    let object = query_object(
-        uri,
-        &[
-            "connectionId",
-            "database",
-            "schema",
-            "table",
-            "column",
-            "search",
-            "limit",
-        ],
-    );
-    let connection_id = zod::string(&object, "connectionId", "")?;
-    let database = zod::string(&object, "database", "")?;
-    let schema = zod::string(&object, "schema", "")?;
-    let table = zod::string(&object, "table", "")?;
-    let column = zod::string(&object, "column", "")?;
-    let search = zod::string(&object, "search", "")?;
-    zod::max_chars(search, 200, "search")?;
-    let limit = match zod::get(&object, "limit") {
-        None => 20,
-        Some(value) => {
-            let value = query_number(value);
-            zod::int_range_api(&value, "limit", 1, 100)?
-        }
-    };
-    let pooled = crate::routes::data_common::pool_for(state, connection_id, database).await?;
+    let (connection_id, database) = target(uri)?;
+    let schema = input::string(uri, "schema")?;
+    let table = input::string(uri, "table")?;
+    let column = input::string(uri, "column")?;
+    let search = input::string(uri, "search")?;
+    zod::max_chars(&search, 200, "search")?;
+    let limit = input::int_or(uri, "limit", 1, 100, 20)?;
+    let pooled = crate::routes::data_common::pool_for(state, &connection_id, &database).await?;
     let found = powview_core::lookup::lookup_references(
         pooled.pool(),
-        schema,
-        table,
-        column,
-        search,
+        &schema,
+        &table,
+        &column,
+        &search,
         limit,
     )
     .await
@@ -469,41 +414,17 @@ pub(crate) async fn reference_labels(
     headers: &HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let value = read_json(headers, body).await?;
-    let object = zod::object(&value, "")?;
-    let connection_id = zod::string(object, "connectionId", "")?;
-    let database = zod::string(object, "database", "")?;
-    let schema = zod::string(object, "schema", "")?;
-    let table = zod::string(object, "table", "")?;
-    let column = zod::string(object, "column", "")?;
-    let values = zod::check_array(
-        object,
-        "values",
-        "",
-        1000,
-        None,
-        |value, path| match value {
-            Value::String(text) => {
-                zod::max_chars(text, 500, path)?;
-                Ok(())
-            }
-            other => Err(ApiError::bad_request(zod::at(
-                path,
-                format!(
-                    "Invalid input: expected string, received {}",
-                    zod::received(other)
-                ),
-            ))),
-        },
-    )?;
-    let values = values
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let pooled = crate::routes::data_common::pool_for(state, connection_id, database).await?;
+    let ReferenceLabelsRequest {
+        connection_id,
+        database,
+        schema,
+        table,
+        column,
+        values,
+    } = input::read_json_body(headers, body).await?;
+    let pooled = crate::routes::data_common::pool_for(state, &connection_id, &database).await?;
     let labels =
-        powview_core::lookup::reference_labels(pooled.pool(), schema, table, column, &values)
+        powview_core::lookup::reference_labels(pooled.pool(), &schema, &table, &column, &values)
             .await
             .map_err(db_error)?;
     json_response(&labels, StatusCode::OK)
@@ -521,12 +442,10 @@ pub(crate) async fn reference_labels(
     )
 )]
 pub(crate) async fn diagram(state: &ApiState, uri: &Uri) -> Result<Response, ApiError> {
-    let object = query_object(uri, &["connectionId", "database", "schema"]);
-    let connection_id = zod::string(&object, "connectionId", "")?;
-    let database = zod::string(&object, "database", "")?;
-    let schema = zod::string(&object, "schema", "")?;
-    let pooled = crate::routes::data_common::pool_for(state, connection_id, database).await?;
-    let diagram = powview_core::diagram::schema_diagram(pooled.pool(), schema)
+    let (connection_id, database) = target(uri)?;
+    let schema = input::string(uri, "schema")?;
+    let pooled = crate::routes::data_common::pool_for(state, &connection_id, &database).await?;
+    let diagram = powview_core::diagram::schema_diagram(pooled.pool(), &schema)
         .await
         .map_err(db_error)?;
     json_response(&diagram, StatusCode::OK)

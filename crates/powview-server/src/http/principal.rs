@@ -107,3 +107,30 @@ pub async fn require_user(
     }
     Ok(principal)
 }
+
+// --- Phase 11A ---
+
+/// The browser-session gate shared by the REST route groups.
+///
+/// The reference's `functionMiddleware` (`src/start.ts`) checks the session
+/// cookie only: a valid API token is an agent and is not a credential on these
+/// routes, whatever its scope. The local key and the auth-off local user both
+/// count, exactly as [`authenticate_parts`] resolves them. A missing or agent
+/// principal is the reference's 401 body with [`UNAUTHENTICATED_MESSAGE`].
+///
+/// This is a function rather than an extractor on purpose: every route group
+/// resolves its endpoint, method and [`crate::http::util::guard_mutation`]
+/// checks first, so an extractor would move the 401 ahead of a 404 or 405.
+///
+/// # Errors
+/// [`ApiError`] 401 `unauthenticated` without a user principal, or an internal
+/// error when the auth file cannot be read.
+pub async fn require_browser_user(
+    state: &ApiState,
+    headers: &HeaderMap,
+) -> Result<Principal, ApiError> {
+    match authenticate_parts(headers, false, state).await? {
+        Some(principal @ Principal::User { .. }) => Ok(principal),
+        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
+    }
+}

@@ -25,9 +25,13 @@ use tokio::sync::Mutex;
 use utoipa::ToSchema;
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
 use crate::http::util::{empty_response, guard_mutation};
+
+mod body;
+
+use self::body::{GitHubReleaseResponse, UNEXPECTED_RELEASE, parse_release_response};
 
 /// The request timeout, like the reference's `AbortSignal.timeout(5000)`.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -125,18 +129,8 @@ async fn route(
         return Err(ApiError::method_not_allowed(&["GET"]));
     }
     guard_mutation(method, headers, uri)?;
-    require_auth(&state, headers).await?;
+    require_browser_user(&state, headers).await?;
     info().await
-}
-
-/// Requires a resolved principal after the endpoint and mutation checks.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        // The reference's browser gate checks the session cookie only: an
-        // API token is not a credential here, whatever its scope.
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
-    }
 }
 
 /// `GET /api/update-info` → [`UpdateInfoBody`].
@@ -278,53 +272,21 @@ fn fetch_release(url: &str, current: &str) -> Fetched {
         Ok(text) => text,
         Err(_) => return Fetched::Failure("the response is not JSON".to_owned()),
     };
-    let data: serde_json::Value = match serde_json::from_str(&text) {
+    let data: GitHubReleaseResponse = match serde_json::from_str(&text) {
         Ok(data) => data,
-        Err(_) => return Fetched::Failure("the response is not JSON".to_owned()),
+        Err(error) => {
+            let reason = if error.classify() == serde_json::error::Category::Data {
+                UNEXPECTED_RELEASE
+            } else {
+                "the response is not JSON"
+            };
+            return Fetched::Failure(reason.to_owned());
+        }
     };
     match parse_release_response(&data) {
         Ok(release) => Fetched::Release(release),
         Err(reason) => Fetched::Failure(reason.to_owned()),
     }
-}
-
-/// Reads GitHub's release JSON. Drafts and prereleases count as "no release";
-/// anything else unexpected is a failure, like `parseReleaseResponse`.
-fn parse_release_response(
-    data: &serde_json::Value,
-) -> Result<Option<ReleaseInfoBody>, &'static str> {
-    let Some(fields) = data.as_object() else {
-        return Err("unexpected response from GitHub");
-    };
-    if fields.get("draft") == Some(&serde_json::Value::Bool(true))
-        || fields.get("prerelease") == Some(&serde_json::Value::Bool(true))
-    {
-        return Ok(None);
-    }
-    let tag = fields.get("tag_name").and_then(serde_json::Value::as_str);
-    let url = fields.get("html_url").and_then(serde_json::Value::as_str);
-    let published_at = fields
-        .get("published_at")
-        .and_then(serde_json::Value::as_str);
-    let body = match fields.get("body") {
-        None | Some(serde_json::Value::Null) => "",
-        Some(serde_json::Value::String(body)) => body.as_str(),
-        Some(_) => return Err("unexpected response from GitHub"),
-    };
-    let (Some(tag), Some(url), Some(published_at)) = (tag, url, published_at) else {
-        return Err("unexpected response from GitHub");
-    };
-    let version = tag.strip_prefix('v').unwrap_or(tag);
-    if !is_version(version) || !is_web_link(url) {
-        return Err("unexpected response from GitHub");
-    }
-    let notes: String = body.chars().take(MAX_NOTES).collect();
-    Ok(Some(ReleaseInfoBody {
-        version: version.to_owned(),
-        url: url.to_owned(),
-        published_at: published_at.to_owned(),
-        notes,
-    }))
 }
 
 /// `new URL(text).protocol === 'https:'`.
@@ -430,6 +392,7 @@ pub fn router() -> Router<ApiState> {
 mod tests {
     use serde_json::json;
 
+    use super::body::{GitHubReleaseResponse, UNEXPECTED_RELEASE, parse_release_response};
     use super::*;
 
     #[test]
@@ -461,6 +424,14 @@ mod tests {
         assert!(!is_version("1.2"));
     }
 
+    /// Parses one GitHub answer the way `fetch_release` does, so the tests
+    /// exercise the typed deserializer too.
+    fn parse(value: serde_json::Value) -> Result<Option<ReleaseInfoBody>, &'static str> {
+        let response = serde_json::from_value::<GitHubReleaseResponse>(value)
+            .map_err(|_| UNEXPECTED_RELEASE)?;
+        parse_release_response(&response)
+    }
+
     #[test]
     fn release_responses_match_the_reference() {
         let release = json!({
@@ -471,13 +442,11 @@ mod tests {
             "draft": false,
             "prerelease": false
         });
-        let parsed = parse_release_response(&release)
-            .expect("valid")
-            .expect("release");
+        let parsed = parse(release.clone()).expect("valid").expect("release");
         assert_eq!(parsed.version, "0.1.1");
         assert_eq!(parsed.notes, "Faster table loading.");
         assert!(
-            parse_release_response(&json!({ "draft": true, "tag_name": "v0.1.1" }))
+            parse(json!({ "draft": true, "tag_name": "v0.1.1" }))
                 .expect("draft")
                 .is_none()
         );
@@ -494,9 +463,9 @@ mod tests {
             json!(null),
             json!([1]),
         ] {
-            assert!(parse_release_response(&bad).is_err());
+            assert!(parse(bad).is_err());
         }
-        let long = parse_release_response(&with("body", json!("x".repeat(5000))))
+        let long = parse(with("body", json!("x".repeat(5000))))
             .expect("valid")
             .expect("release");
         assert_eq!(long.notes.chars().count(), 4000);

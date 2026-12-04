@@ -65,7 +65,7 @@ md5 `6d9d227b...`).
 | List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
 | Throughput, `/api/v1/query`, 16 connections | **1,510 req/s** | 1,030 req/s | 1.5× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
-| Source | 82,744 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
+| Source | 83,224 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
 | Tests | 752 `cargo test` | 1,610 `bun test` | — |
 
 Notes:
@@ -836,3 +836,38 @@ Method: `POWVIEW_DATA_DIR` copies of one seed folder, local-key auth, ports
 34961/34962, `POWVIEW_UPDATE_CHECK=off`, container `p10-pg`
 (`postgres:17-alpine`, `127.0.0.1:55480`). Table and container removed
 afterwards; data folders left in `/tmp/p10` (not part of the repo).
+
+## Phase 11A (Rust-native route layer)
+
+Behaviour-preserving refactor of the HTTP layer; no route, status, header or
+body changed.
+
+| Metric | Before | Phase 11A |
+| --- | --- | --- |
+| Private `require_auth` copies | 11 | **0** (one `require_browser_user`) |
+| `serde_json::Value` in converted route paths | 72 | **49** (7 in main modules: OpenAPI placeholders, `HeaderValue`, tests) |
+| `validate.rs` + `zod.rs` | 517 + 582 lines | **386 + 554** (−159) |
+| Release binary, stripped | 19,804,600 B | **19,809,392 B** (+4,792 B, +0.02%) |
+| `cargo test --workspace` | 752 passed | **754 passed** (+2 browser-gate/message tests) |
+
+What changed:
+
+- One browser gate, `http::principal::require_browser_user`: it accepts a
+  session or local key (`Principal::User`) and rejects API tokens with the
+  exact 401 body. It is a function, not an extractor, because every route must
+  resolve endpoint/method and `guard_mutation` first; an extractor would move
+  401 ahead of 404/405/403. 55 call sites use it.
+- Typed request/response DTOs in `routes/*/body.rs`, read through
+  `routes/input.rs`. The wire type keeps the reference's validation messages
+  via `#[serde(try_from = "Value")]` and `zod.rs`; handlers no longer thread
+  `Value` through. `JsNumber` keeps the audit `durationMs` integral printing.
+- `validate.rs` now delegates to `zod.rs`; nine duplicate primitives were
+  deleted. `zod.rs` documents which reference validator each helper mirrors.
+- Deliberately still dynamic: MCP tool arguments, SQL result cells, CSV import
+  mappings and job logs. OpenAPI-only fields stay `Option<Value>` so
+  `/api/v1/openapi.json` bytes do not change.
+
+Verification: fmt, clippy and the workspace suite green; the byte fixtures for
+connections, tokens and audit and the exact-message tests in `phase5e_admin`
+pass unchanged. Live PostgreSQL run with `POWVIEW_TEST_DATABASE_URL`:
+20 + 1 + 3 + 12 + 10 tests passed, zero leftover schemas/databases/relations.

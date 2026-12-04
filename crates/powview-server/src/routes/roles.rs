@@ -24,7 +24,7 @@ use powview_core::role_privileges::{
 };
 
 use crate::http::error::{ApiError, json_response};
-use crate::http::principal::UNAUTHENTICATED_MESSAGE;
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
 use crate::http::util::{decode_path, empty_response, guard_mutation, query_param, read_json};
 use crate::routes::zod;
@@ -64,37 +64,37 @@ async fn route(
     match (method.as_str(), segments.as_slice()) {
         ("GET", []) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             details(&state, uri).await
         }
         ("GET", ["names"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             names(&state, uri).await
         }
         ("POST", []) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             create(&state, headers, body).await
         }
         ("PUT", [name]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             alter(&state, headers, name, body).await
         }
         ("DELETE", [name]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             drop(&state, headers, name, body).await
         }
         ("GET", [name, "privileges"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             privileges(&state, uri, name).await
         }
         ("POST", [name, "privileges"]) => {
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             apply_privileges(&state, headers, name, body).await
         }
         _ => {
@@ -110,15 +110,6 @@ async fn route(
                 None => Err(ApiError::not_found("No such role endpoint.")),
             }
         }
-    }
-}
-
-/// Requires a resolved user, like the other browser routes: an API token is
-/// not a credential here, whatever its scope.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match crate::http::principal::authenticate_parts(headers, false, state).await? {
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
     }
 }
 

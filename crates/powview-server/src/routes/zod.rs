@@ -7,10 +7,26 @@
 //! `path: message` (`path` omitted at the root). The helpers here produce the
 //! same messages, in the same order, so a ported frontend sees no change.
 //!
-//! Only the types used by this phase are covered: strings (with `trim`, `min`,
+//! This is the single validation module: `routes/validate.rs` uses these
+//! helpers for the data routes instead of keeping its own copies. Each helper
+//! mirrors one `src/lib/schema.ts` builder:
+//!
+//! | helper | reference schema |
+//! |---|---|
+//! | [`object`], [`get`] | `s.object` (never strict: unknown keys ignored) |
+//! | [`string`], [`optional_string`] | `s.string()`, `s.string().optional()` |
+//! | [`nullable_string`], [`patch_string`] | `s.string().nullable()`, plus `.optional()` |
+//! | [`boolean`], [`optional_boolean`] | `s.boolean()`, `s.boolean().optional()` |
+//! | [`number`], [`integer`], [`int_range`] | `s.number()`, `.int()`, `.min()`/`.max()` |
+//! | [`positive_integer`] | `s.number().int().positive()` |
+//! | [`trimmed`], [`min_chars`], [`max_chars`] | `s.string().trim()`, `.min()`, `.max()` |
+//! | [`enum_value`], [`enum_field`], [`optional_enum_field`], [`nullable_enum_field`] | `s.enum([...])` with `.optional()`/`.nullable()` |
+//! | [`nullable_int_union`] | `s.union([s.null(), s.number().int().min().max()])` |
+//! | [`array`], [`check_array`] | `s.array(...)` with an optional `.max()` |
+//!
+//! Only the types the REST routes use are covered: strings (with `trim`, `min`,
 //! `max`), numbers (`int`, `min`, `max`, `positive`), booleans, literals,
-//! enums, arrays and objects. Unknown object keys are ignored, like
-//! `s.object` (never `s.strictObject`).
+//! enums, arrays and objects.
 
 use powview_core::text::javascript_trim;
 use serde_json::{Map, Value};
@@ -85,15 +101,20 @@ pub(crate) fn join(parent: &str, key: &str) -> String {
 
 /// The object at `value`, or the reference's invalid-type issue.
 pub(crate) fn object<'a>(value: &'a Value, path: &str) -> Result<&'a Map<String, Value>, ApiError> {
-    value.as_object().ok_or_else(|| {
-        ApiError::bad_request(at(
-            path,
-            format!(
-                "Invalid input: expected object, received {}",
-                received(value)
-            ),
-        ))
-    })
+    value
+        .as_object()
+        .ok_or_else(|| type_error(path, "object", Some(value)))
+}
+
+/// The `Invalid input: expected {expected}, received {received}` error.
+///
+/// `received` `None` is a missing property (zod's `undefined`).
+pub(crate) fn type_error(path: &str, expected: &str, value: Option<&Value>) -> ApiError {
+    let received = value.map_or("undefined", received);
+    ApiError::bad_request(at(
+        path,
+        format!("Invalid input: expected {expected}, received {received}"),
+    ))
 }
 
 /// `map[key]`, or `None` when the key is absent. A present `null` is a value.
@@ -110,17 +131,7 @@ pub(crate) fn string<'a>(
     let field = join(path, key);
     match get(map, key) {
         Some(Value::String(text)) => Ok(text),
-        Some(other) => Err(ApiError::bad_request(at(
-            &field,
-            format!(
-                "Invalid input: expected string, received {}",
-                received(other)
-            ),
-        ))),
-        None => Err(ApiError::bad_request(at(
-            &field,
-            "Invalid input: expected string, received undefined",
-        ))),
+        other => Err(type_error(&field, "string", other)),
     }
 }
 
@@ -134,13 +145,7 @@ pub(crate) fn optional_string<'a>(
     match get(map, key) {
         None => Ok(None),
         Some(Value::String(text)) => Ok(Some(text)),
-        Some(other) => Err(ApiError::bad_request(at(
-            &join(path, key),
-            format!(
-                "Invalid input: expected string, received {}",
-                received(other)
-            ),
-        ))),
+        other => Err(type_error(&join(path, key), "string", other)),
     }
 }
 
@@ -149,17 +154,7 @@ pub(crate) fn boolean(map: &Map<String, Value>, key: &str, path: &str) -> Result
     let field = join(path, key);
     match get(map, key) {
         Some(Value::Bool(value)) => Ok(*value),
-        Some(other) => Err(ApiError::bad_request(at(
-            &field,
-            format!(
-                "Invalid input: expected boolean, received {}",
-                received(other)
-            ),
-        ))),
-        None => Err(ApiError::bad_request(at(
-            &field,
-            "Invalid input: expected boolean, received undefined",
-        ))),
+        other => Err(type_error(&field, "boolean", other)),
     }
 }
 
@@ -172,35 +167,24 @@ pub(crate) fn optional_boolean(
     match get(map, key) {
         None => Ok(None),
         Some(Value::Bool(value)) => Ok(Some(*value)),
-        Some(other) => Err(ApiError::bad_request(at(
-            &join(path, key),
-            format!(
-                "Invalid input: expected boolean, received {}",
-                received(other)
-            ),
-        ))),
+        other => Err(type_error(&join(path, key), "boolean", other)),
     }
 }
 
 /// A number's type check (`s.number()`); `value` must be a JSON number.
 pub(crate) fn number(value: &Value, path: &str) -> Result<f64, Issue> {
     match value {
-        Value::Number(number) => number.as_f64().ok_or_else(|| {
-            Issue::stop(at(
-                path,
-                format!(
-                    "Invalid input: expected number, received {}",
-                    received(value)
-                ),
-            ))
-        }),
-        other => Err(Issue::stop(at(
-            path,
-            format!(
-                "Invalid input: expected number, received {}",
-                received(other)
-            ),
-        ))),
+        Value::Number(number) => number.as_f64().map_or_else(
+            || {
+                Err(Issue::stop(
+                    type_error(path, "number", Some(value)).to_string(),
+                ))
+            },
+            Ok,
+        ),
+        other => Err(Issue::stop(
+            type_error(path, "number", Some(other)).to_string(),
+        )),
     }
 }
 
@@ -309,6 +293,21 @@ pub(crate) fn max_chars(value: &str, max: usize, path: &str) -> Result<(), ApiEr
     )))
 }
 
+/// `s.enum([...])`'s message: one accepted value reads `expected "x"`, several
+/// read `expected one of "x"|"y"`.
+fn enum_message(allowed: &[&str]) -> String {
+    if allowed.len() == 1 {
+        format!("Invalid input: expected \"{}\"", allowed[0])
+    } else {
+        let list = allowed
+            .iter()
+            .map(|value| format!("\"{value}\""))
+            .collect::<Vec<_>>()
+            .join("|");
+        format!("Invalid option: expected one of {list}")
+    }
+}
+
 /// `s.enum([...])`; the message lists every accepted value.
 pub(crate) fn enum_value<'a>(
     value: &'a str,
@@ -318,17 +317,12 @@ pub(crate) fn enum_value<'a>(
     if allowed.contains(&value) {
         return Ok(value);
     }
-    let message = if allowed.len() == 1 {
-        format!("Invalid input: expected \"{}\"", allowed[0])
-    } else {
-        let list = allowed
-            .iter()
-            .map(|value| format!("\"{value}\""))
-            .collect::<Vec<_>>()
-            .join("|");
-        format!("Invalid option: expected one of {list}")
-    };
-    Err(ApiError::bad_request(at(path, message)))
+    Err(ApiError::bad_request(at(path, enum_message(allowed))))
+}
+
+/// An enum field's invalid-option error, shared with the query-string readers.
+pub(crate) fn enum_expected(path: &str, allowed: &[&str]) -> ApiError {
+    ApiError::bad_request(at(path, enum_message(allowed)))
 }
 
 /// A required enum field: a missing key or a wrong type reports the enum's own
@@ -341,10 +335,7 @@ pub(crate) fn enum_field<'a>(
 ) -> Result<&'a str, ApiError> {
     match get(map, key) {
         Some(Value::String(text)) => enum_value(text, allowed, &join(path, key)),
-        _ => {
-            Err(enum_value("", allowed, &join(path, key))
-                .expect_err("the empty probe never matches"))
-        }
+        _ => Err(enum_expected(&join(path, key), allowed)),
     }
 }
 
@@ -357,19 +348,10 @@ pub(crate) fn nullable_string<'a>(
     path: &str,
 ) -> Result<Option<&'a str>, ApiError> {
     match get(map, key) {
-        None => Err(ApiError::bad_request(at(
-            &join(path, key),
-            "Invalid input: expected string, received undefined",
-        ))),
+        None => Err(type_error(&join(path, key), "string", None)),
         Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text)),
-        Some(other) => Err(ApiError::bad_request(at(
-            &join(path, key),
-            format!(
-                "Invalid input: expected string, received {}",
-                received(other)
-            ),
-        ))),
+        other => Err(type_error(&join(path, key), "string", other)),
     }
 }
 
@@ -384,13 +366,7 @@ pub(crate) fn patch_string(
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
         Some(Value::String(text)) => Ok(Some(Some(text.clone()))),
-        Some(other) => Err(ApiError::bad_request(at(
-            &join(path, key),
-            format!(
-                "Invalid input: expected string, received {}",
-                received(other)
-            ),
-        ))),
+        other => Err(type_error(&join(path, key), "string", other)),
     }
 }
 
@@ -404,7 +380,7 @@ pub(crate) fn nullable_enum_field<'a>(
     path: &str,
 ) -> Result<Option<&'a str>, ApiError> {
     // `""` never matches, so this always builds the reference's invalid-option error.
-    let invalid = || enum_value("", allowed, &join(path, key)).expect_err("empty probe is invalid");
+    let invalid = || enum_expected(&join(path, key), allowed);
     match get(map, key) {
         None => Err(invalid()),
         Some(Value::Null) => Ok(None),
@@ -438,6 +414,19 @@ pub(crate) fn nullable_int_union(
     }
 }
 
+/// An array field (`s.array(...)`): the value must be an array.
+pub(crate) fn array<'a>(
+    map: &'a Map<String, Value>,
+    key: &str,
+    path: &str,
+) -> Result<&'a Vec<Value>, ApiError> {
+    let field = join(path, key);
+    match get(map, key) {
+        Some(Value::Array(list)) => Ok(list),
+        other => Err(type_error(&field, "array", other)),
+    }
+}
+
 /// An array field with a length cap: elements validate first, in order, and
 /// the length is checked after them — the reference reports the first element
 /// problem before the length problem.
@@ -450,24 +439,7 @@ pub(crate) fn check_array<'a>(
     each: impl Fn(&'a Value, &str) -> Result<(), ApiError>,
 ) -> Result<&'a Vec<Value>, ApiError> {
     let field = join(path, key);
-    let list = match get(map, key) {
-        Some(Value::Array(list)) => list,
-        Some(other) => {
-            return Err(ApiError::bad_request(at(
-                &field,
-                format!(
-                    "Invalid input: expected array, received {}",
-                    received(other)
-                ),
-            )));
-        }
-        None => {
-            return Err(ApiError::bad_request(at(
-                &field,
-                "Invalid input: expected array, received undefined",
-            )));
-        }
-    };
+    let list = array(map, key, path)?;
     for (index, value) in list.iter().enumerate() {
         each(value, &format!("{field}.{index}"))?;
     }

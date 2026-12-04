@@ -53,6 +53,9 @@ pub mod tokens;
 pub mod update;
 pub(crate) mod zod;
 
+// --- Phase 11A ---
+pub(crate) mod input;
+
 // --- Phase 5C-3 ---
 pub mod apply;
 pub mod data_common;

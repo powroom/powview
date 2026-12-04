@@ -31,37 +31,22 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::Response;
 use axum::routing::any;
 use powview_core::session::SESSION_COOKIE;
-use serde::Serialize;
-use utoipa::ToSchema;
 
 use crate::routes::auth::OkResponse;
 
 use crate::http::auth_store::{AuthState, OwnPasswordError, SetupFlowError, SignInError};
 use crate::http::error::{ApiError, json_response, json_response_with};
-use crate::http::principal::{UNAUTHENTICATED_MESSAGE, authenticate_parts};
+use crate::http::principal::require_browser_user;
 use crate::http::state::ApiState;
 use crate::http::util::{
-    client_ip_from, empty_response, guard_mutation, read_cookie, read_json, session_cookie_header,
+    client_ip_from, empty_response, guard_mutation, read_cookie, session_cookie_header,
 };
+use crate::routes::input;
 use crate::routes::zod;
 
-/// The `signInFn` / `completeSetupFn` body.
-#[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct Credentials {
-    /// The admin username; the server trims it.
-    pub username: String,
-    /// The password.
-    pub password: String,
-}
+mod body;
 
-/// The `changePasswordFn` body.
-#[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct PasswordChange {
-    /// The current password.
-    pub current: String,
-    /// The new password; at least 8 characters.
-    pub next: String,
-}
+pub(crate) use self::body::{Credentials, PasswordChange};
 
 /// One `/api/session/*` request.
 pub(crate) async fn handle(
@@ -121,7 +106,7 @@ async fn route(
                 return Err(ApiError::method_not_allowed(&["POST"]));
             }
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             logout(state, headers, uri)
         }
         "password" => {
@@ -129,7 +114,7 @@ async fn route(
                 return Err(ApiError::method_not_allowed(&["POST"]));
             }
             guard_mutation(method, headers, uri)?;
-            require_auth(&state, headers).await?;
+            require_browser_user(&state, headers).await?;
             change_password(state, headers, uri, body).await
         }
         _ => Err(ApiError::not_found("No such session endpoint.")),
@@ -175,8 +160,7 @@ pub(crate) async fn login(
     body: Body,
     connect: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> Result<Response, ApiError> {
-    let value = read_json(headers, body).await?;
-    let credentials = credentials_from_json(&value)?;
+    let credentials: Credentials = input::read_json_body(headers, body).await?;
     let socket = connect.map(|Extension(ConnectInfo(address))| address);
     let ip = client_ip_from(headers, socket, state.config().trust_proxy);
     let username = zod::trimmed(&credentials.username);
@@ -205,8 +189,7 @@ pub(crate) async fn setup(
     uri: &axum::http::Uri,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let value = read_json(headers, body).await?;
-    let credentials = credentials_from_json(&value)?;
+    let credentials: Credentials = input::read_json_body(headers, body).await?;
     let username = zod::trimmed(&credentials.username);
     let session = state
         .auth()
@@ -252,8 +235,7 @@ pub(crate) async fn change_password(
     uri: &axum::http::Uri,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let value = read_json(headers, body).await?;
-    let change = password_change_from_json(&value)?;
+    let change: PasswordChange = input::read_json_body(headers, body).await?;
     let session = read_cookie(headers, SESSION_COOKIE);
     let issued = state
         .auth()
@@ -261,17 +243,6 @@ pub(crate) async fn change_password(
         .await
         .map_err(own_password_error)?;
     session_response(&state, headers, uri, &issued.token, issued.max_age_sec)
-}
-
-/// Requires a resolved principal (the `Authenticated` rule) after the endpoint
-/// and mutation checks have run.
-async fn require_auth(state: &ApiState, headers: &HeaderMap) -> Result<(), ApiError> {
-    match authenticate_parts(headers, false, state).await? {
-        // The reference's browser gate checks the session cookie only: an
-        // API token is not a credential here, whatever its scope.
-        Some(powview_core::token::Principal::User { .. }) => Ok(()),
-        Some(_) | None => Err(ApiError::unauthenticated(UNAUTHENTICATED_MESSAGE)),
-    }
 }
 
 /// `{ ok: true }` plus the session cookie.
@@ -294,24 +265,6 @@ fn session_response(
         response_headers.insert(header::SET_COOKIE, value);
     }
     json_response_with(&OkResponse { ok: true }, StatusCode::OK, response_headers)
-}
-
-/// The `credentials` schema: two required strings, unknown keys ignored.
-fn credentials_from_json(value: &serde_json::Value) -> Result<Credentials, ApiError> {
-    let object = zod::object(value, "")?;
-    Ok(Credentials {
-        username: zod::string(object, "username", "")?.to_owned(),
-        password: zod::string(object, "password", "")?.to_owned(),
-    })
-}
-
-/// The `passwordChange` schema.
-fn password_change_from_json(value: &serde_json::Value) -> Result<PasswordChange, ApiError> {
-    let object = zod::object(value, "")?;
-    Ok(PasswordChange {
-        current: zod::string(object, "current", "")?.to_owned(),
-        next: zod::string(object, "next", "")?.to_owned(),
-    })
 }
 
 /// The reference's error text for each sign-in failure.
@@ -360,51 +313,4 @@ pub fn router() -> Router<ApiState> {
         .route("/api/session", any(handle))
         .route("/api/session/", any(handle))
         .route("/api/session/{*splat}", any(handle))
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn credential_bodies_use_the_zod_messages() {
-        assert_eq!(
-            credentials_from_json(&json!({ "username": "a", "password": "b" }))
-                .expect("valid")
-                .username,
-            "a"
-        );
-        assert_eq!(
-            credentials_from_json(&json!({ "username": "a" }))
-                .expect_err("missing")
-                .to_string(),
-            "password: Invalid input: expected string, received undefined"
-        );
-        assert_eq!(
-            credentials_from_json(&json!([]))
-                .expect_err("array")
-                .to_string(),
-            "Invalid input: expected object, received array"
-        );
-        assert_eq!(
-            password_change_from_json(&json!({ "current": "a", "next": 1 }))
-                .expect_err("type")
-                .to_string(),
-            "next: Invalid input: expected string, received number"
-        );
-    }
-
-    #[test]
-    fn disabled_sign_in_is_a_400_like_the_auth_api() {
-        let error = sign_in_error(SignInError::Disabled);
-        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(
-            error.to_string(),
-            "Sign-in is turned off (POWVIEW_AUTH=off)."
-        );
-        let error = sign_in_error(SignInError::WrongCredentials);
-        assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
-    }
 }
