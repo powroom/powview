@@ -1,23 +1,28 @@
 # syntax=docker/dockerfile:1
 
-# ---- build: client, fully bundled server, CLI -------------------------------------------------
-# The server build bundles every dependency (vite.config.ts: ssr.noExternal), so the runtime
-# image needs no node_modules at all.
-# This stage runs on the build machine's CPU ($BUILDPLATFORM), even for an arm64 image. Its output
-# is plain JavaScript and static files, the same for every CPU, so nothing native is copied over.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim AS build
+# ---- client: the Vite SPA the Rust binary embeds ----------------------------------------------
+# Runs on the build machine's CPU ($BUILDPLATFORM): its output is plain files, the same for
+# every target architecture. This stage also produces dist/cli for the TypeScript oracle; the
+# Rust image only takes dist/spa.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim AS client
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
-RUN bun run build \
-  # server.ts imports app code (#/lib/...): bundle it too, so the image needs no src/ or package.json
-  && bun build server.ts --target bun --minify --outfile start.js \
-  # the CLI runs straight from the kernel (no shell in the runtime image)
-  && sed -i '1i #!/usr/local/bin/bun' dist/cli/powview.js \
-  && chmod 0755 dist/cli/powview.js \
-  # the data directory, created here because the runtime image has no shell
-  && mkdir -p /out/data
+RUN bun run build:client
+
+# ---- build: the single Rust binary (server + CLI + embedded SPA) ------------------------------
+# No --platform here: buildx builds this stage once per target architecture, so the binary matches
+# the image. ring/rustls need a C compiler only; the slim Rust image ships gcc.
+FROM rust:1.100-slim AS build
+# Keep a multi-arch release build from running one rustc per reported CPU; the build is the
+# slow part of the image, and two jobs is the sweet spot on a 4-core CI runner.
+ARG CARGO_BUILD_JOBS=2
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
+WORKDIR /app
+COPY crates ./crates
+COPY --from=client /app/dist/spa ./dist/spa
+RUN cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml
 
 # ---- PostgreSQL 18 client tools ---------------------------------------------------------------
 # pg_dump, pg_restore and psql 18 (they work with servers 14 to 18), from the PostgreSQL apt
@@ -54,8 +59,8 @@ RUN set -eux; \
       | while read -r lib; do cp -L "$lib" /out$libdir/; done; \
     /out$bin/pg_dump --version
 
-# ---- runtime: Bun on distroless (no shell, no package manager) ---------------------------------
-FROM oven/bun:1.4.4-distroless AS runtime
+# ---- runtime: one static binary on a shell-less Debian ----------------------------------------
+FROM debian:trixie-slim AS runtime
 WORKDIR /app
 
 LABEL org.opencontainers.image.source="https://github.com/powroom/powview" \
@@ -64,28 +69,31 @@ LABEL org.opencontainers.image.source="https://github.com/powroom/powview" \
       org.opencontainers.image.url="https://github.com/powroom/powview" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
+# libgcc_s is the only non-glibc shared library the binary links; ca-certificates lets the
+# optional update check reach GitHub over TLS.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates libgcc-s1; \
+    rm -rf /var/lib/apt/lists/*; \
+    mkdir -p /data; \
+    chown 1000:1000 /data
+
+ENV HOST=0.0.0.0 \
     PORT=3333 \
     POWVIEW_DATA_DIR=/data \
     POWVIEW_INSTALL=docker \
     POWVIEW_PG_DUMP=/usr/lib/postgresql/18/bin/pg_dump
 
 COPY --from=pgtools /out/ /
-COPY --from=build --chown=1000:1000 /out/data /data
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/start.js ./
+COPY --from=build /app/crates/target/release/powview /usr/local/bin/powview
 COPY LICENSE NOTICE ./
-# `powview` CLI (talks to the running server; reads /data/auth.json)
-COPY --from=build /app/dist/cli/powview.js /usr/local/bin/powview
 
-# uid 1000 matches the bun user, so a /data folder owned by uid 1000 (for example a bind mount) works
+# uid 1000 owns /data, so a bind mount created by the old Bun image keeps working
 USER 1000:1000
 VOLUME ["/data"]
 
 EXPOSE 3333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["bun", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3333) + '/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+  CMD powview status --json > /dev/null || exit 1
 
-ENTRYPOINT []
-CMD ["bun", "start.js"]
+ENTRYPOINT ["/usr/local/bin/powview", "serve"]

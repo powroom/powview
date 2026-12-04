@@ -286,3 +286,27 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   bugs the old code had (required and optional enums now report the enum's
   own message for missing/wrong-type values, and `ssh.port` 1.5 is rejected
   instead of truncated to 1); the existing v1 unit tests pin the behavior.
+
+## Shipping the Rust binary (Phase 10)
+
+- Docker: the image is built from `crates/` in a `rust:1.100-slim` stage (one per target
+  architecture), embedding the `dist/spa` built by the Bun client stage. The runtime is
+  `debian:trixie-slim` with `ca-certificates`, `libgcc-s1`, the PostgreSQL 18 client tools and
+  one 19.8 MB binary. `CARGO_BUILD_JOBS=2` is baked into the build stage so an arm64 build under
+  emulation or a small CI runner does not start one rustc per reported CPU. The healthcheck runs
+  `powview status --json` (the binary's own CLI), not a JavaScript one-liner.
+- npm: the package is a launcher only (46,365 bytes, 6 files). It resolves `POWVIEW_BINARY`, then
+  `~/.powview/bin/v<version>/<asset>`, then downloads from GitHub Releases and verifies the
+  SHA-256 from `SHA256SUMS`. `POWVIEW_RELEASE_BASE` points at a mirror. There is no install
+  script, so `npm install` never downloads the binary; the first `npx powview` does. The
+  package must stay free of `dist/` and `start.js`; `scripts/pack-npm.ts` fails the build if
+  either appears or if the package grows past 256 KiB.
+- Releases: `release-binaries.yml` builds five raw assets (linux x64/arm64, darwin x64/arm64,
+  windows x64) plus `SHA256SUMS`, and refuses a tag that does not match both `package.json` and
+  the Cargo workspace version. `publish-image.yml` builds each architecture on its own runner
+  (`ubuntu-latest`, `ubuntu-24.04-arm`) and merges the manifests, because compiling Rust under
+  QEMU is too slow for a release.
+- Trade-offs: the first run needs GitHub reachability (or `POWVIEW_BINARY`); the release assets
+  must be published before users run a new npm version; Windows is x64 only; macOS binaries are
+  unsigned (no Apple Developer certificate), so Gatekeeper may require an explicit allow on
+  first run.

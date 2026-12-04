@@ -32,7 +32,7 @@ jobs:
       - run: bun test
       - name: Build the plain Vite client for the Rust server
         run: bun run build:client
-      - name: Build the app and the npm package
+      - name: Assemble the npm package
         run: bun run build:npm
       - name: Show what the npm package would contain
         run: npm pack ./npm-package --dry-run

@@ -14,7 +14,7 @@
     "build:client": "vite build && bun scripts/precompress.ts dist/spa && bun run build:cli",
     "build:reference": "vite build --config vite.reference.config.ts && bun scripts/precompress.ts dist/client && bun run build:cli",
     "build:cli": "bun build cli/powview.ts --target bun --minify --outfile dist/cli/powview.js",
-    "build:npm": "bun run build:reference && bun build server.ts --target bun --minify --outfile start.js && bun scripts/pack-npm.ts",
+    "build:npm": "bun scripts/pack-npm.ts",
     "pack:npm": "bun scripts/pack-npm.ts",
     "start": "bun run server.ts",
     "postinstall": "rm -rf node_modules/ssh2/lib/protocol/crypto/build node_modules/cpu-features/build",

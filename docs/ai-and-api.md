@@ -117,11 +117,11 @@ Errors use the form `{ "error": { "code": "...", "message": "..." } }`. Every qu
 docker exec powview powview conn list
 ```
 
-Outside Docker, build first and then run from `dist`:
+Outside Docker, use the same binary as the server (build it first, or let `npx powview` download it):
 
 ```bash
-bun run build
-bun dist/cli/powview.js conn list
+cd crates && cargo build --release -p powview-server
+./target/release/powview conn list
 ```
 
 Outside the container, set `POWVIEW_URL` (default `http://127.0.0.1:3333`) and `POWVIEW_TOKEN` to use a token. Without `POWVIEW_TOKEN`, the CLI uses the local key from `POWVIEW_DATA_DIR/auth.json` (default `./.data`). Tokens are meant for remote use. Export, dump, restore, and password reset always use the local key. Run them where `POWVIEW_DATA_DIR` points to the data folder, or through `docker exec`.

@@ -12,7 +12,7 @@ pow/view is a web app for browsing and managing PostgreSQL databases. Open it in
 npx powview
 ```
 
-pow/view opens at http://127.0.0.1:3333. It runs on Bun. If Bun is missing, `powview` asks before it installs Bun, and that copy goes only into `~/.powview/runtime`. Flags, data folders, and updates are in [Install and update](docs/install.md).
+pow/view opens at http://127.0.0.1:3333. The first run downloads the native binary for your platform from GitHub Releases and caches it in `~/.powview/bin`; nothing else is installed. Flags, data folders, and updates are in [Install and update](docs/install.md).
 
 **With Docker** (needs [Docker](https://docs.docker.com/get-docker/)):
 

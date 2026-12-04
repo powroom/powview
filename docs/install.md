@@ -4,17 +4,18 @@ How to run pow/view with npx or Docker, where your data is kept, and how to upda
 
 ## Run with npx
 
-You need [Node.js](https://nodejs.org) 18 or newer.
+You need [Node.js](https://nodejs.org) 18 or newer (or [Bun](https://bun.sh)) to run the launcher. The app itself is a native binary.
 
 ```bash
 npx powview          # or: bunx powview
-npx powview --yes    # installs Bun without asking, for scripts
 ```
 
-- pow/view runs on [Bun](https://bun.sh). If Bun is missing or older than 1.4.4, `powview` says so and asks whether to install Bun 1.4.4. That copy goes only into `~/.powview/runtime`. Nothing else on your computer changes. Answer `n` to install Bun yourself from https://bun.sh instead. Without a terminal, `powview` installs Bun only when you pass `--yes`.
+- The first run downloads the binary for your platform from GitHub Releases and verifies its SHA-256 against the release's `SHA256SUMS`. It is cached in `~/.powview/bin/v<version>`, so later starts are instant. Nothing else on your computer changes; there is no install script and no Bun requirement.
+- Supported platforms: Linux x64/arm64, macOS x64/arm64, and Windows x64. On another platform, build from source (see [Development](development.md)) or set `POWVIEW_BINARY` to a binary you built.
+- No network? Point `POWVIEW_BINARY` at an existing `powview` binary. To use a mirror, set `POWVIEW_RELEASE_BASE` to the base URL that holds `v<version>/<asset>` and `v<version>/SHA256SUMS`.
 - Your connections, account, tokens, logs, and the files of running backups and restores are kept in `~/.powview`. Change the folder with `--data-dir <path>` or `POWVIEW_DATA_DIR`.
-- Options: `--port <n>`, `--host <address>`, `--data-dir <path>`, `--no-open` (do not open the browser), and `-y` or `--yes`. Run `powview --help` for the list.
-- Other commands, such as `powview status` or `powview dump`, use the admin CLI. Run `powview help` to see them.
+- Options: `--port <n>`, `--host <address>`, `--data-dir <path>`, `--no-open` (do not open the browser). `-y` or `--yes` is accepted for compatibility. Run `powview --help` for the list.
+- Other commands, such as `powview status` or `powview dump`, use the admin CLI in the same binary. Run `powview help` to see them.
 
 ### PostgreSQL client tools
 
@@ -35,7 +36,7 @@ docker run -d --name powview --restart unless-stopped -p 127.0.0.1:3333:3333 -v 
 - `--restart unless-stopped` starts pow/view again after a reboot or a Docker restart, unless you stopped it yourself with `docker stop powview`. Already running without it? Add it with `docker update --restart unless-stopped powview`.
 - Your connections, account, tokens, and logs are saved in the `powview-data` volume. They stay after a restart.
 - `--add-host` lets pow/view reach databases on your computer through `host.docker.internal`.
-- The image works on amd64 and arm64, including Apple Silicon Macs.
+- The image is one native binary (server and CLI) plus the PostgreSQL 18 client tools; it does not include a JavaScript runtime. It works on amd64 and arm64, including Apple Silicon Macs.
 - The image layers use zstd compression for a smaller download, so pulling it needs Docker 23 or newer (or Podman 4, containerd 1.5).
 
 ## Docker Compose
@@ -69,4 +70,4 @@ Once a day, pow/view checks for a new release. When one is out, a notice appears
   With Compose, run `docker compose pull && docker compose up -d` instead.
 
 - **npx:** stop pow/view (Ctrl+C), then run `npx powview@latest` to get the newest release. `bunx powview@latest` works too. Your data in `~/.powview` stays.
-- **Source:** in your pow/view folder, run `git pull`, `bun install`, and `bun run build`, then restart pow/view.
+- **Source:** in your pow/view folder, run `git pull`, `bun install`, `bun run build:client`, then `cd crates && cargo build --release -p powview-server`, and restart the binary.

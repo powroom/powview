@@ -2,7 +2,6 @@
 
 export interface FileProbe {
   isFile(file: string): boolean
-  versionOf(bin: string): string | null
 }
 
 export interface ServeOptions {
@@ -20,18 +19,6 @@ export type ParsedArgs =
   | { mode: 'version' }
   | { mode: 'error'; message: string }
 
-export interface BunCopy {
-  bin: string
-  version: string | null
-}
-
-export interface BunLookup {
-  bin: string | null
-  version: string | null
-  source: 'runtime' | 'path' | 'private' | null
-  old: BunCopy[]
-}
-
 export interface ServeSettings {
   port: string
   host: string
@@ -40,8 +27,20 @@ export interface ServeSettings {
   yes: boolean
 }
 
+export interface ResolvedBinary {
+  bin: string
+  source: 'env' | 'cache' | 'download'
+}
+
+export interface ChildCommand {
+  command: string
+  args: string[]
+  env: Record<string, string | undefined>
+}
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
+
 export function compareVersions(a: string | null | undefined, b: string | null | undefined): -1 | 0 | 1 | null
-export function isSupportedBun(version: string | null | undefined): boolean
 export function parsePortFlag(value: string | null | undefined): number | null
 export function parseArgs(argv: string[]): ParsedArgs
 export function resolveDataDir(input: {
@@ -50,7 +49,6 @@ export function resolveDataDir(input: {
   homeDir: string
   platform: string
 }): string
-export function runtimeDirFor(homeDir: string, platform: string): string
 export function serveSettings(input: {
   options: ServeOptions
   env: Record<string, string | undefined>
@@ -59,47 +57,57 @@ export function serveSettings(input: {
 }): ServeSettings
 export function childEnv(
   baseEnv: Record<string, string | undefined>,
-  settings: Pick<ServeSettings, 'port' | 'host' | 'dataDir'>,
+  dataDir: string,
 ): Record<string, string | undefined>
 export function updateCheckOn(env: Record<string, string | undefined>): boolean
 export function updateNotice(current: string | null | undefined, latest: string | null | undefined): string | null
 export function latestRegistryVersion(input: {
   env: Record<string, string | undefined>
-  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>
+  fetchImpl?: FetchLike
 }): Promise<string | null>
 export function cliEnv(baseEnv: Record<string, string | undefined>, dataDir: string): Record<string, string | undefined>
 export function serverUrl(host: string, port: string | number): string
-export function findAllOnPath(
-  command: string,
-  input: { pathValue: string | undefined; platform: string; isFile: (file: string) => boolean },
-): string[]
-export function privateBunCandidates(input: { runtimeDir: string; platform: string; arch: string }): string[]
-export function findBun(input: {
-  env: Record<string, string | undefined>
+export function binaryAsset(input: { platform: string; arch: string }): string | null
+export function supportedBinaryPlatforms(): string[]
+export function binaryCachePath(input: {
+  version: string
   platform: string
   arch: string
   homeDir: string
-  execPath: string
-  runningVersion: string | null
-  probe: FileProbe
-}): BunLookup
-export function npmCommand(input: {
+}): string | null
+export function binaryReleaseUrl(input: { version: string; asset: string; baseUrl?: string }): string
+export function checksumFor(sumsText: string, asset: string): string | null
+export function resolveBinary(input: {
+  env: Record<string, string | undefined>
+  homeDir: string
   platform: string
-  execPath: string
-  isNode: boolean
-  isFile: (file: string) => boolean
-}): {
-  command: string
+  arch: string
+  version: string
+  fetchImpl?: FetchLike
+  isFile?: (file: string) => boolean
+  log?: (message: string) => void
+}): Promise<ResolvedBinary>
+export function serveCommand(input: {
+  binary: string
+  settings: ServeSettings
+  baseEnv?: Record<string, string | undefined>
+}): ChildCommand
+export function cliCommand(input: {
+  binary: string
   args: string[]
-  shell: boolean
-}
+  dataDir: string
+  baseEnv?: Record<string, string | undefined>
+}): ChildCommand
 export function missingPgTools(input: {
   env: Record<string, string | undefined>
   platform: string
   isFile: (file: string) => boolean
 }): string[]
+export function findAllOnPath(
+  command: string,
+  input: { pathValue: string | undefined; platform: string; isFile: (file: string) => boolean },
+): string[]
 export function helpText(version: string): string
-export function bunNotice(input: { old: BunCopy[]; runtimeDir: string }): string
 export function pgToolsNotice(missing: string[]): string
 export function waitForServer(
   url: string,

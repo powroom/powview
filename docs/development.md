@@ -4,7 +4,8 @@ For contributors: how to run pow/view from source, build and release it, check t
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.4.4, the same version as the Docker image.
+- [Rust](https://rustup.rs) 1.94 or newer (the workspace's `rust-version`) for the server and the CLI.
+- [Bun](https://bun.sh) 1.4.4 for the web client, the reference server, and the JavaScript tests.
 - A PostgreSQL database you can reach, or Docker for the demo database.
 - For backup and restore from source, the PostgreSQL 18 client tools (`psql`, `pg_dump`, `pg_restore`), or point `POWVIEW_PG_DUMP` and `POWVIEW_PG_BIN` to binaries you already have. See [Backup and restore](backup-restore.md).
 - Development runs on Linux or macOS. On Windows, run it inside WSL 2. See [Windows](#windows).
@@ -30,7 +31,7 @@ The first time you open it, create an admin account. See [Login and admin accoun
 Development does not run in a native Windows shell:
 
 - The `postinstall` script uses `rm -rf`, which `cmd.exe` and PowerShell do not have. Without it, the native builds stay and the Vite dependency optimizer fails on `cpu-features`.
-- `bun run dev` starts Vite through Bun, and the server code uses Bun APIs such as `Bun.file` and `Bun.password`. Node and `npm` are not supported.
+- `bun run dev` starts Vite through Bun. The reference server uses Bun APIs such as `Bun.file` and `Bun.password`; the Rust server does not. Native Node/npm cannot run the Vite dev setup.
 
 Run it inside a WSL 2 distribution instead:
 
@@ -76,23 +77,26 @@ Then open http://localhost:3333, create an admin account, and click **Demo shop*
 ## Build and start for production
 
 ```bash
-bun run build
-bun run start        # http://127.0.0.1:3333
+bun run build:client                              # Vite SPA -> dist/spa
+cd crates
+cargo build --release -p powview-server            # one binary: server + CLI + embedded SPA
+POWVIEW_DATA_DIR=~/.local/share/powview ./target/release/powview serve
 ```
 
-- `bun run build` builds the TypeScript reference server (`server.ts` + the REST routes in `src/routes/api`) with `vite.reference.config.ts`, compresses the assets (`scripts/precompress.ts`), and builds the CLI to `dist/cli/powview.js`. `bun run start` needs that build.
-- `bun run build:client` builds the plain Vite SPA into `dist/spa` for the Rust server (no TanStack Start); see [rust.md](rust.md#the-web-client).
-- `bun run start` runs `server.ts`. It listens on `HOST` (default `127.0.0.1`) and `PORT` (default `3333`). All variables are in [Configuration](configuration.md#environment-variables).
+- `bun run build:client` builds the plain Vite SPA into `dist/spa` (no TanStack Start). `crates/powview-server/build.rs` embeds it at compile time.
+- `cargo build --release -p powview-server` builds the shipped binary. It listens on `HOST` (default `127.0.0.1`) and `PORT` (default `3333`) when started with `serve`. All variables are in [Configuration](configuration.md#environment-variables).
+- The TypeScript server remains the behaviour oracle: `bun run build` builds `server.ts` and the reference REST routes with `vite.reference.config.ts`, compresses assets, and builds the old CLI to `dist/cli/powview.js`; `bun run start` runs it. Neither is part of the shipped image or npm package.
 
 ## Docker image
 
-The `Dockerfile` has three stages:
+The `Dockerfile` has four stages:
 
-1. **Build** (`oven/bun:1.4.4-slim`): installs dependencies with `bun install --frozen-lockfile`, then builds the client, the server, and the CLI. The server bundles all its dependencies (`ssr.noExternal` in `vite.reference.config.ts`), so the runtime image needs no `node_modules`. This stage runs on the build machine's CPU, even for arm64 images, because its output is the same for every CPU.
-2. **PostgreSQL client** (`debian:trixie-slim`): installs `postgresql-client-18` from the PostgreSQL repository, and checks the signing key by its fingerprint. Only `pg_dump`, `pg_restore`, and `psql`, with the libraries they need, are copied into the runtime image.
-3. **Runtime** (`oven/bun:1.4.4-distroless`): no shell and no package manager. It runs as `1000:1000`, has a `/data` volume, and has a healthcheck that requests `/` every 30 seconds.
+1. **Client** (`oven/bun:1.4.4-slim`, on `$BUILDPLATFORM`): installs dependencies with `bun install --frozen-lockfile` and runs `bun run build:client`. Its output is plain files, identical for every CPU.
+2. **Rust build** (`rust:1.100-slim`, one run per target architecture): copies `crates/` and the client build, then runs `cargo build --release --locked -p powview-server`. The `ring`/`rustls` C code is the only reason the stage needs `gcc`.
+3. **PostgreSQL client** (`debian:trixie-slim`): installs `postgresql-client-18` from the PostgreSQL repository, and checks the signing key by its fingerprint. Only `pg_dump`, `pg_restore`, and `psql`, with the libraries they need, are copied into the runtime image.
+4. **Runtime** (`debian:trixie-slim`): one binary at `/usr/local/bin/powview`, no JavaScript runtime. It runs as `1000:1000`, has a `/data` volume, and a healthcheck that runs `powview status --json` every 30 seconds.
 
-Defaults set in the image: `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=3333`, `POWVIEW_DATA_DIR=/data`, and `POWVIEW_PG_DUMP=/usr/lib/postgresql/18/bin/pg_dump`. The `powview` CLI is at `/usr/local/bin/powview`.
+Defaults set in the image: `HOST=0.0.0.0`, `PORT=3333`, `POWVIEW_DATA_DIR=/data`, `POWVIEW_INSTALL=docker`, and `POWVIEW_PG_DUMP=/usr/lib/postgresql/18/bin/pg_dump`. The entrypoint is `powview serve`; `docker exec powview powview conn list` uses the same binary as the CLI.
 
 `docker-compose.yml` (the development stack) runs two services. `app` is built from source and creates the "Demo shop" connection with `POWVIEW_CONNECTIONS`. `postgres` comes from `demo/docker-compose.yml`. `compose.example.yml` is the user-facing file, which pulls the published image.
 
@@ -118,21 +122,21 @@ A multi-platform build cannot be loaded into the local image store. Add `--push`
 
 ## npm package
 
-The `powview` npm package runs the same build without Docker. The server still runs on Bun, so the package starts Bun for the user. For what users see, see [Install and update](install.md#run-with-npx).
+The `powview` npm package is a small launcher (about 46 KB) that downloads the native Rust binary and runs it. No server code, `node_modules`, or Bun is shipped. For what users see, see [Install and update](install.md#run-with-npx).
 
-- `scripts/pack-npm.ts` assembles `npm-package/` from the build outputs. It copies only the files it lists, and writes a `package.json` with no dependencies and no scripts. `npm-package/` is in `.gitignore` and `.dockerignore`.
-- `npm/bin/powview.mjs` is the entry point, and `npm/lib/launcher.mjs` holds the logic. Both are plain JavaScript that runs on Node 18 or newer, and on Bun. `npm/launcher.test.ts` tests the helpers (argument parsing, Bun version check, data folder, Bun lookup, notices). It uses no network.
-- `bun run build:npm` runs the build, bundles `start.js` as the Dockerfile does, and packs the result. `bun run pack:npm` packs existing build outputs only.
+- `scripts/pack-npm.ts` assembles `npm-package/` with only `bin/powview.mjs`, `lib/launcher.mjs`, README, LICENSE, NOTICE, and a generated `package.json` (no dependencies, no install scripts). `npm-package/` is in `.gitignore` and `.dockerignore`.
+- `npm/lib/launcher.mjs` reads `POWVIEW_BINARY` first, then a cached binary at `~/.powview/bin/v<version>/<asset>`, then downloads from GitHub Releases and verifies the SHA-256 in `SHA256SUMS`. `POWVIEW_RELEASE_BASE` points at a mirror. `npm/launcher.test.ts` covers asset naming, caching, download/verify failure paths, and the `serve`/CLI argv without touching the network.
+- `bun run build:npm` only packs the launcher; the version comes from `package.json`. `bun run pack:npm` does the same without any build.
 
 Build and try the package locally. Nothing is installed globally:
 
 ```bash
-bun run build:npm                                          # build, bundle start.js, assemble npm-package/
+bun run build:npm                                          # assemble npm-package/
 npm pack ./npm-package --pack-destination ~/powview-test     # a tarball with exactly what users get
 cd ~/powview-test && npx ./powview-0.1.0.tgz                   # run it the way users do
 ```
 
-The first run asks before it installs Bun. Add `--yes` to test the install path without a prompt. To test the notices without Bun, run the launcher with a `PATH` that has no `bun` in it, and a temporary `HOME`, so your real `~/.powview` is not touched.
+The launcher downloads the release named by the package version, so the tag and its binaries must exist first. For a local binary, set `POWVIEW_BINARY=/path/to/crates/target/release/powview`; for a local release fixture, set `POWVIEW_RELEASE_BASE`.
 
 Publishing:
 
@@ -144,10 +148,10 @@ Publishing:
 ## Release a new version
 
 1. Set `version` in `package.json` to the new number, for example `0.1.1`, and commit the change.
-2. Run the checks: `bun check`, `bun run lint`, `bun test`, and `bun fmt --check`.
+2. Run the checks: `bun check`, `bun run lint`, `bun test`, `bun fmt --check`, and the Rust gates in [rust.md](rust.md#check-and-test).
 3. Create the tag and push it: `git tag v0.1.1`, then `git push origin v0.1.1`.
 
-The publish workflows run the same checks again. If one fails, nothing is published. Otherwise the image is built for amd64 and arm64, and published as `0.1.1`, `0.1`, and `latest`. Every build also gets a `sha-...` tag.
+Three workflows run on the tag: `publish-image.yml` checks the code and builds the native amd64/arm64 images, `release-binaries.yml` builds the five platform binaries plus `SHA256SUMS` (it refuses a tag that does not match `package.json`), and `publish-npm.yml` publishes the launcher. If a check fails, nothing is published. The image is tagged `0.1.1`, `0.1`, and `latest`; every build also gets a `sha-...` tag. Publish the release binaries before announcing the version: the launcher downloads them on first run.
 
 The publish image workflow then creates the GitHub Release for the tag, titled `pow/view 0.1.1`, with notes generated from the merged pull requests and commits. If that release already exists, the job leaves it as it is. pow/view reads this release to show its update notice.
 
@@ -172,6 +176,9 @@ After the first release only, make the package public. On GitHub, open **Package
 | `bun test`          | Unit tests in `src`, `cli`, `scripts`, and `npm`.  |
 | `bun run fmt`       | Formats the code with `bun fmt`.                   |
 | `bun run fmt:check` | Checks the formatting without changing files.      |
+| `cargo fmt --all -- --check` | Rust formatting (run in `crates`).       |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints. |
+| `cargo test --workspace --no-fail-fast` | Rust unit, router, and integration tests. |
 
 The format options are in `bunfig.toml`: line width 120, 2-space indent, no semicolons, single quotes, trailing commas everywhere, and parentheses around arrow function parameters.
 
@@ -209,13 +216,14 @@ src/
   lib/              shared types, SQL helpers, React Query queries, small stores, export, dialog logic
   routes/           file-based routing with TanStack Router (including /mcp and /api/*)
   start.ts          the reference server config (client rendering); the browser app has its own entry in main.tsx
-cli/                powview CLI (powview.ts), built to dist/cli/powview.js
+cli/                reference CLI (powview.ts), built to dist/cli/powview.js for the oracle
 demo/               docker compose file and sample data (init/01-03 SQL)
 npm/                npm launcher (bin and lib) and its tests
 scripts/            precompress.ts, pack-npm.ts, guardrails.test.ts
-server.ts           production server (Bun)
-dist/               build output (client, server, and CLI)
-.github/workflows/  image and npm publishing
+server.ts           reference server (Bun), kept as the behaviour oracle
+crates/             the Rust workspace: powview-core and powview-server (shipped)
+dist/               build output (client, reference server, old CLI)
+.github/workflows/  image, binaries, and npm publishing
 ```
 
 `lib/create-store.ts` is a small store built on `useSyncExternalStore`, with a `persist` middleware that saves to localStorage. The SQL tabs and display settings use it.
@@ -226,7 +234,8 @@ dist/               build output (client, server, and CLI)
 - **UI**: coss ui (built on Base UI, `@base-ui/react`), Tailwind CSS v4, and lucide icons.
 - **SQL editor**: CodeMirror 6 and `sql-formatter`.
 - **Database**: node-postgres (`pg`), and `ssh2` for SSH tunnels.
-- **Tooling**: Bun (runtime, CLI build, tests, formatting, and `check`), oxlint for linting, and Babel with the React Compiler.
+- **Server and CLI**: Rust 2024 edition, Tokio, Axum, sqlx, and rustls. One binary with the SPA embedded.
+- **Reference and client tooling**: Bun (runtime, tests, formatting, and `check`), oxlint for linting, and Babel with the React Compiler.
 
 ## Next steps
 

@@ -12,6 +12,17 @@ binary; see [The web client](#the-web-client) for the build-then-serve steps.
 The TypeScript server and the REST routes it keeps are still buildable as the
 behavior oracle (`bun run build:reference`).
 
+## Install
+
+The published builds are this binary; they do not need Bun or Node at runtime.
+
+- `npx powview` downloads the release for the platform (Linux/macOS x64 or
+  arm64, Windows x64) into `~/.powview/bin`, verifies `SHA256SUMS`, and runs
+  it. Set `POWVIEW_BINARY` to skip the download.
+- The Docker image is this binary on Debian, plus the PostgreSQL 18 client
+  tools. The entrypoint is `powview serve`.
+- From source: build the client and then the binary, as below.
+
 ## Prerequisites
 
 - Rust 1.94 or newer (`rust-version` in [crates/Cargo.toml](../crates/Cargo.toml)).
@@ -79,6 +90,9 @@ export POWVIEW_URL=http://127.0.0.1:3333 POWVIEW_TOKEN=<api-token>
 ./target/release/powview status
 ./target/release/powview --help
 ```
+
+The npm launcher caches the same binary at `~/.powview/bin/v<version>/`, so
+`npx powview status` and a locally built binary behave identically.
 
 Behind a TLS proxy the CLI trusts the system certificate store, plus
 `SSL_CERT_FILE` for a proxy CA file, exactly like the reference CLI.

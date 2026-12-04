@@ -1,42 +1,131 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
-  bunNotice,
+  binaryAsset,
+  binaryCachePath,
+  binaryReleaseUrl,
+  checksumFor,
   childEnv,
+  cliCommand,
   cliEnv,
   compareVersions,
   findAllOnPath,
-  findBun,
   helpText,
   latestRegistryVersion,
-  isSupportedBun,
   missingPgTools,
-  npmCommand,
   parseArgs,
   parsePortFlag,
   pgToolsNotice,
-  privateBunCandidates,
+  resolveBinary,
   resolveDataDir,
-  runtimeDirFor,
+  serveCommand,
   serveSettings,
   serverUrl,
+  supportedBinaryPlatforms,
   updateCheckOn,
   updateNotice,
   waitForServer,
-  type FileProbe,
+  type FetchLike,
   type ParsedArgs,
   type ServeOptions,
 } from './lib/launcher.mjs'
 
 const HOME = '/home/tester'
+const VERSION = '0.1.11'
+const LINUX_ASSET = 'powview-linux-x64'
 const NO_OPTIONS: ServeOptions = { port: undefined, host: undefined, dataDir: undefined, open: true, yes: false }
 
-/** A fake file system: each listed file exists. The value is the version `bun --version` prints (null: does not run). */
-function fakeProbe(files: Record<string, string | null>): FileProbe {
-  return {
-    isFile: (file) => Object.hasOwn(files, file),
-    versionOf: (bin) => files[bin] ?? null,
+const tempDirs: string[] = []
+const servers: Server[] = []
+
+afterAll(async () => {
+  await Promise.all(
+    servers.map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          const closeable = server as Server & { closeAllConnections?: () => void }
+          closeable.closeAllConnections?.()
+          server.close(() => resolve())
+        }),
+    ),
+  )
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
+
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'powview-launcher-test-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+function sha256(content: Buffer): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+function sumsFor(asset: string, content: Buffer): string {
+  return `0000000000000000000000000000000000000000000000000000000000000000  README.md\n${sha256(content)}  ${asset}\n`
+}
+
+interface ReleaseFixture {
+  baseUrl: string
+  hits: string[]
+}
+
+/** A local release mirror. `sums` and `binary` are null when that asset should answer 404. */
+async function releaseFixture({
+  sums,
+  binary,
+}: {
+  sums: string | null
+  binary: Buffer | null
+}): Promise<ReleaseFixture> {
+  const hits: string[] = []
+  const server = createServer((request, response) => {
+    const url = request.url ?? '/'
+    hits.push(url)
+    if (url.endsWith('/SHA256SUMS')) {
+      if (sums === null) {
+        response.writeHead(404).end('not found')
+        return
+      }
+      response.writeHead(200, { 'content-type': 'text/plain' }).end(sums)
+      return
+    }
+    if (url.endsWith(`/${LINUX_ASSET}`)) {
+      if (binary === null) {
+        response.writeHead(404).end('not found')
+        return
+      }
+      response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(binary)
+      return
+    }
+    response.writeHead(404).end('not found')
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  servers.push(server)
+  const address = server.address()
+  if (address === null || typeof address === 'string') throw new Error('the test server has no port')
+  return { baseUrl: `http://127.0.0.1:${address.port}/download`, hits }
+}
+
+const mustNotFetch: FetchLike = async () => {
+  throw new Error('the test must not use the network')
+}
+
+async function rejectionMessage(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
   }
+  return ''
 }
 
 describe('parseArgs', () => {
@@ -64,10 +153,11 @@ describe('parseArgs', () => {
     })
   })
 
-  test('other commands are passed on to the admin CLI, unchanged', () => {
+  test('other commands are passed on to the native binary, unchanged', () => {
     expect(parseArgs(['status', '--json'])).toEqual({ mode: 'cli', args: ['status', '--json'] })
     expect(parseArgs(['help'])).toEqual({ mode: 'cli', args: ['help'] })
     expect(parseArgs(['status', '--help'])).toEqual({ mode: 'cli', args: ['status', '--help'] })
+    expect(parseArgs(['conn', 'list'])).toEqual({ mode: 'cli', args: ['conn', 'list'] })
   })
 
   test('help and version', () => {
@@ -111,16 +201,6 @@ describe('versions', () => {
     expect(compareVersions('v1.4.5', '1.4.4')).toBe(1)
     expect(compareVersions('nope', '1.4.4')).toBeNull()
   })
-
-  test('Bun must be 1.4.4 or newer', () => {
-    expect(isSupportedBun('1.4.4')).toBe(true)
-    expect(isSupportedBun('1.5.0')).toBe(true)
-    expect(isSupportedBun('2.0.0')).toBe(true)
-    expect(isSupportedBun('1.4.3')).toBe(false)
-    expect(isSupportedBun('1.3.11')).toBe(false)
-    expect(isSupportedBun('')).toBe(false)
-    expect(isSupportedBun(undefined)).toBe(false)
-  })
 })
 
 describe('data folder and settings', () => {
@@ -152,7 +232,6 @@ describe('data folder and settings', () => {
     expect(resolveDataDir({ flag: undefined, env: {}, homeDir: 'C:\\Users\\Ana', platform: 'win32' })).toBe(
       'C:\\Users\\Ana\\.powview',
     )
-    expect(runtimeDirFor('C:\\Users\\Ana', 'win32')).toBe('C:\\Users\\Ana\\.powview\\runtime')
   })
 
   test('flags win over environment variables, which win over defaults', () => {
@@ -179,11 +258,10 @@ describe('data folder and settings', () => {
     })
   })
 
-  test('the child process gets PORT, HOST and POWVIEW_DATA_DIR, and keeps other variables', () => {
-    const settings = { port: '3399', host: '127.0.0.1', dataDir: '/d' }
-    expect(childEnv({ PORT: '1', HOST: 'x', KEEP: 'yes' }, settings)).toEqual({
-      PORT: '3399',
-      HOST: '127.0.0.1',
+  test('the child process gets POWVIEW_DATA_DIR and keeps other variables', () => {
+    expect(childEnv({ PORT: '1', HOST: 'x', KEEP: 'yes' }, '/d')).toEqual({
+      PORT: '1',
+      HOST: 'x',
       POWVIEW_DATA_DIR: '/d',
       POWVIEW_INSTALL: 'npm',
       KEEP: 'yes',
@@ -198,145 +276,276 @@ describe('data folder and settings', () => {
   })
 })
 
-describe('finding Bun', () => {
-  const runtimeBin = '/home/tester/.powview/runtime/node_modules/@oven/bun-linux-x64/bin/bun'
-
-  test('uses the Bun that runs the launcher when it is new enough', () => {
-    const probe = fakeProbe({})
-    expect(
-      findBun({
-        env: {},
-        platform: 'linux',
-        arch: 'x64',
-        homeDir: HOME,
-        execPath: '/home/tester/.bun/bin/bun',
-        runningVersion: '1.4.4',
-        probe,
-      }),
-    ).toEqual({ bin: '/home/tester/.bun/bin/bun', version: '1.4.4', source: 'runtime', old: [] })
+describe('release assets', () => {
+  test('names the asset for every supported platform and arch', () => {
+    const cases: [string, string, string][] = [
+      ['linux', 'x64', 'powview-linux-x64'],
+      ['linux', 'arm64', 'powview-linux-arm64'],
+      ['darwin', 'x64', 'powview-darwin-x64'],
+      ['darwin', 'arm64', 'powview-darwin-arm64'],
+      ['win32', 'x64', 'powview-windows-x64.exe'],
+    ]
+    for (const [platform, arch, asset] of cases) {
+      expect(binaryAsset({ platform, arch })).toBe(asset)
+    }
+    expect(supportedBinaryPlatforms()).toEqual(['linux/x64', 'linux/arm64', 'darwin/x64', 'darwin/arm64', 'win32/x64'])
   })
 
-  test('skips a Bun on PATH that is too old and takes the next one', () => {
-    const probe = fakeProbe({ '/old/bin/bun': '1.3.9', '/new/bin/bun': '1.4.4' })
-    expect(
-      findBun({
-        env: { PATH: '/old/bin:/new/bin' },
-        platform: 'linux',
-        arch: 'x64',
-        homeDir: HOME,
-        execPath: '/usr/bin/node',
-        runningVersion: null,
-        probe,
-      }),
-    ).toEqual({
-      bin: '/new/bin/bun',
-      version: '1.4.4',
-      source: 'path',
-      old: [{ bin: '/old/bin/bun', version: '1.3.9' }],
-    })
+  test('has no asset for other platforms and architectures', () => {
+    expect(binaryAsset({ platform: 'freebsd', arch: 'x64' })).toBeNull()
+    expect(binaryAsset({ platform: 'linux', arch: 'ia32' })).toBeNull()
+    expect(binaryAsset({ platform: 'win32', arch: 'arm64' })).toBeNull()
   })
 
-  test('uses the private copy in ~/.powview/runtime when nothing else works', () => {
-    const probe = fakeProbe({ [runtimeBin]: '1.4.4' })
-    expect(
-      findBun({
-        env: {},
-        platform: 'linux',
-        arch: 'x64',
-        homeDir: HOME,
-        execPath: '/usr/bin/node',
-        runningVersion: null,
-        probe,
-      }),
-    ).toEqual({ bin: runtimeBin, version: '1.4.4', source: 'private', old: [] })
+  test('cache paths put the version and asset under ~/.powview/bin', () => {
+    expect(binaryCachePath({ version: VERSION, platform: 'linux', arch: 'x64', homeDir: HOME })).toBe(
+      '/home/tester/.powview/bin/v0.1.11/powview-linux-x64',
+    )
+    expect(binaryCachePath({ version: VERSION, platform: 'darwin', arch: 'arm64', homeDir: HOME })).toBe(
+      '/home/tester/.powview/bin/v0.1.11/powview-darwin-arm64',
+    )
+    expect(binaryCachePath({ version: VERSION, platform: 'win32', arch: 'x64', homeDir: 'C:\\Users\\Ana' })).toBe(
+      'C:\\Users\\Ana\\.powview\\bin\\v0.1.11\\powview-windows-x64.exe',
+    )
+    expect(binaryCachePath({ version: VERSION, platform: 'freebsd', arch: 'x64', homeDir: HOME })).toBeNull()
   })
 
-  test('finds bun.exe on a Windows PATH', () => {
-    const probe = fakeProbe({ 'C:\\bun\\bun.exe': '1.4.4' })
-    const result = findBun({
-      env: { Path: 'C:\\tools;C:\\bun' },
-      platform: 'win32',
-      arch: 'x64',
-      homeDir: 'C:\\Users\\Ana',
-      execPath: 'C:\\Program Files\\nodejs\\node.exe',
-      runningVersion: null,
-      probe,
-    })
-    expect(result.bin).toBe('C:\\bun\\bun.exe')
-  })
-
-  test('reports copies that do not run, and returns no Bun when there is none', () => {
-    expect(
-      findBun({
-        env: { PATH: '/bad/bin' },
-        platform: 'linux',
-        arch: 'x64',
-        homeDir: HOME,
-        execPath: '/usr/bin/node',
-        runningVersion: null,
-        probe: fakeProbe({ '/bad/bin/bun': null }),
-      }),
-    ).toEqual({ bin: null, version: null, source: null, old: [{ bin: '/bad/bin/bun', version: null }] })
-    expect(
-      findBun({
-        env: {},
-        platform: 'linux',
-        arch: 'x64',
-        homeDir: HOME,
-        execPath: '/usr/bin/node',
-        runningVersion: null,
-        probe: fakeProbe({}),
-      }),
-    ).toEqual({ bin: null, version: null, source: null, old: [] })
-  })
-
-  test('the private copy is looked for where the npm bun package puts it', () => {
-    expect(privateBunCandidates({ runtimeDir: '/r', platform: 'linux', arch: 'x64' })).toEqual([
-      '/r/node_modules/bun/bin/bun',
-      '/r/node_modules/.bin/bun',
-      '/r/node_modules/@oven/bun-linux-x64/bin/bun',
-    ])
-    expect(privateBunCandidates({ runtimeDir: 'C:\\r', platform: 'win32', arch: 'arm64' })).toEqual([
-      'C:\\r\\node_modules\\bun\\bin\\bun.exe',
-      'C:\\r\\node_modules\\@oven\\bun-windows-aarch64\\bin\\bun.exe',
-    ])
-    expect(privateBunCandidates({ runtimeDir: '/r', platform: 'darwin', arch: 'arm64' })).toContain(
-      '/r/node_modules/@oven/bun-darwin-aarch64/bin/bun',
+  test('release URLs use the version tag and the asset name', () => {
+    expect(binaryReleaseUrl({ version: VERSION, asset: LINUX_ASSET })).toBe(
+      'https://github.com/powroom/powview/releases/download/v0.1.11/powview-linux-x64',
+    )
+    expect(binaryReleaseUrl({ version: VERSION, asset: 'SHA256SUMS', baseUrl: 'http://127.0.0.1:9/download/' })).toBe(
+      'http://127.0.0.1:9/download/v0.1.11/SHA256SUMS',
+    )
+    expect(binaryReleaseUrl({ version: VERSION, asset: LINUX_ASSET, baseUrl: '' })).toBe(
+      'https://github.com/powroom/powview/releases/download/v0.1.11/powview-linux-x64',
     )
   })
 
-  test('findAllOnPath keeps PATH order and skips empty entries', () => {
-    const files = new Set(['/a/bun', '/c/bun'])
-    expect(
-      findAllOnPath('bun', { pathValue: '/a::/b:/c', platform: 'linux', isFile: (file) => files.has(file) }),
-    ).toEqual(['/a/bun', '/c/bun'])
+  test('checksumFor reads coreutils SHA256SUMS lines and finds the right asset', () => {
+    const content = Buffer.from('fake binary')
+    const digest = sha256(content)
+    const sums = `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other-asset\n${digest}  ${LINUX_ASSET}\n`
+    expect(checksumFor(sums, LINUX_ASSET)).toBe(digest)
+    expect(checksumFor(sums, 'powview-darwin-arm64')).toBeNull()
+    expect(checksumFor(`${digest} ${LINUX_ASSET}`, LINUX_ASSET)).toBeNull()
+    expect(checksumFor('', LINUX_ASSET)).toBeNull()
   })
 })
 
-describe('npm command for installing Bun', () => {
-  test('under Node, runs the npm that came with it', () => {
-    const cli = '/opt/node/lib/node_modules/npm/bin/npm-cli.js'
+describe('resolving the native binary', () => {
+  test('POWVIEW_BINARY wins, is not downloaded, and works even on an unsupported platform', async () => {
+    const home = tempDir()
+    const file = path.join(home, 'my-powview')
+    writeFileSync(file, 'fake binary')
     expect(
-      npmCommand({
-        platform: 'linux',
-        execPath: '/opt/node/bin/node',
-        isNode: true,
-        isFile: (file) => file === cli,
+      await resolveBinary({
+        env: { POWVIEW_BINARY: file },
+        homeDir: home,
+        platform: 'freebsd',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: mustNotFetch,
+        log: () => {},
       }),
-    ).toEqual({ command: '/opt/node/bin/node', args: [cli], shell: false })
+    ).toEqual({ bin: file, source: 'env' })
   })
 
-  test('under Bun, or without a bundled npm, uses npm from PATH', () => {
-    expect(npmCommand({ platform: 'linux', execPath: '/x/bun', isNode: false, isFile: () => false })).toEqual({
-      command: 'npm',
-      args: [],
-      shell: false,
+  test('a missing POWVIEW_BINARY is an actionable error', async () => {
+    const home = tempDir()
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: { POWVIEW_BINARY: path.join(home, 'gone') },
+        homeDir: home,
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: mustNotFetch,
+      }),
+    )
+    expect(message).toContain('POWVIEW_BINARY')
+    expect(message).toContain(path.join(home, 'gone'))
+    expect(message).toContain('no file exists there')
+  })
+
+  test('reuses a cached binary and makes it executable without downloading', async () => {
+    const home = tempDir()
+    const cache = binaryCachePath({ version: VERSION, platform: 'linux', arch: 'x64', homeDir: home })!
+    mkdirSync(path.dirname(cache), { recursive: true })
+    writeFileSync(cache, 'already here')
+    chmodSync(cache, 0o644)
+    expect(
+      await resolveBinary({
+        env: {},
+        homeDir: home,
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: mustNotFetch,
+        log: () => {},
+      }),
+    ).toEqual({ bin: cache, source: 'cache' })
+    if (process.platform !== 'win32') expect(statSync(cache).mode & 0o777).toBe(0o755)
+  })
+
+  test('unsupported platforms name the pair and the supported set', async () => {
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: {},
+        homeDir: tempDir(),
+        platform: 'freebsd',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: mustNotFetch,
+      }),
+    )
+    expect(message).toContain('freebsd/x64')
+    for (const pair of supportedBinaryPlatforms()) expect(message).toContain(pair)
+    expect(message).toContain('POWVIEW_BINARY')
+  })
+
+  test('downloads the asset and SHA256SUMS from a local mirror, verifies, and caches', async () => {
+    const binary = Buffer.from('#!/bin/sh\nprintf fake-powview\n')
+    const fixture = await releaseFixture({ sums: sumsFor(LINUX_ASSET, binary), binary })
+    const home = tempDir()
+    const expectedPath = binaryCachePath({ version: VERSION, platform: 'linux', arch: 'x64', homeDir: home })!
+
+    const resolved = await resolveBinary({
+      env: { POWVIEW_RELEASE_BASE: fixture.baseUrl },
+      homeDir: home,
+      platform: 'linux',
+      arch: 'x64',
+      version: VERSION,
+      log: () => {},
     })
-    expect(npmCommand({ platform: 'win32', execPath: 'C:\\x\\bun.exe', isNode: false, isFile: () => false })).toEqual({
-      command: 'npm.cmd',
-      args: [],
-      shell: true,
+
+    expect(resolved).toEqual({ bin: expectedPath, source: 'download' })
+    expect(readFileSync(expectedPath)).toEqual(binary)
+    if (process.platform !== 'win32') expect(statSync(expectedPath).mode & 0o777).toBe(0o755)
+    expect(fixture.hits).toEqual(['/download/v0.1.11/SHA256SUMS', '/download/v0.1.11/powview-linux-x64'])
+
+    expect(
+      await resolveBinary({
+        env: { POWVIEW_RELEASE_BASE: fixture.baseUrl },
+        homeDir: home,
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: mustNotFetch,
+        log: () => {},
+      }),
+    ).toEqual({ bin: expectedPath, source: 'cache' })
+    expect(fixture.hits).toHaveLength(2)
+  })
+
+  test('a checksum mismatch deletes the temp file and explains what happened', async () => {
+    const binary = Buffer.from('downloaded bytes')
+    const fixture = await releaseFixture({ sums: sumsFor(LINUX_ASSET, Buffer.from('something else')), binary })
+    const home = tempDir()
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: { POWVIEW_RELEASE_BASE: fixture.baseUrl },
+        homeDir: home,
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        log: () => {},
+      }),
+    )
+    expect(message).toContain('does not match SHA256SUMS')
+    expect(message).toContain('expected')
+    expect(message).toContain('got')
+    expect(message).toContain('POWVIEW_BINARY')
+    const cacheFolder = path.join(home, '.powview', 'bin', `v${VERSION}`)
+    expect(readdirSync(cacheFolder)).toEqual([])
+  })
+
+  test('a missing checksum entry is an actionable error', async () => {
+    const binary = Buffer.from('downloaded bytes')
+    const fixture = await releaseFixture({
+      sums: `0000000000000000000000000000000000000000000000000000000000000000  some-other-asset\n`,
+      binary,
     })
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: { POWVIEW_RELEASE_BASE: fixture.baseUrl },
+        homeDir: tempDir(),
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        log: () => {},
+      }),
+    )
+    expect(message).toContain('has no checksum')
+    expect(message).toContain(LINUX_ASSET)
+    expect(message).toContain('POWVIEW_BINARY')
+  })
+
+  test('a 404 says the release is not published yet', async () => {
+    const binary = Buffer.from('downloaded bytes')
+    const fixture = await releaseFixture({ sums: sumsFor(LINUX_ASSET, binary), binary: null })
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: { POWVIEW_RELEASE_BASE: fixture.baseUrl },
+        homeDir: tempDir(),
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        log: () => {},
+      }),
+    )
+    expect(message).toContain(`v${VERSION} release is not published yet`)
+    expect(message).toContain('HTTP 404')
+    expect(message).toContain('POWVIEW_BINARY')
+  })
+
+  test('a network failure mentions the URL and POWVIEW_BINARY', async () => {
+    const failing: FetchLike = async () => {
+      throw new TypeError('fetch failed')
+    }
+    const message = await rejectionMessage(
+      resolveBinary({
+        env: { POWVIEW_RELEASE_BASE: 'http://127.0.0.1:9/download' },
+        homeDir: tempDir(),
+        platform: 'linux',
+        arch: 'x64',
+        version: VERSION,
+        fetchImpl: failing,
+        log: () => {},
+      }),
+    )
+    expect(message).toContain('http://127.0.0.1:9/download/v0.1.11/SHA256SUMS')
+    expect(message).toContain('fetch failed')
+    expect(message).toContain('POWVIEW_BINARY')
+  })
+})
+
+describe('commands handed to the binary', () => {
+  test('serve passes host and port as flags and the data folder in the environment', () => {
+    const settings = serveSettings({
+      options: { ...NO_OPTIONS, port: 3399, host: '0.0.0.0', dataDir: '/srv/data' },
+      env: {},
+      homeDir: HOME,
+      platform: 'linux',
+    })
+    expect(serveCommand({ binary: '/cache/powview-linux-x64', settings, baseEnv: { KEEP: 'yes', PORT: '1' } })).toEqual(
+      {
+        command: '/cache/powview-linux-x64',
+        args: ['serve', '--host', '0.0.0.0', '--port', '3399'],
+        env: { KEEP: 'yes', PORT: '1', POWVIEW_DATA_DIR: '/srv/data', POWVIEW_INSTALL: 'npm' },
+      },
+    )
+  })
+
+  test('admin commands pass their arguments through unchanged', () => {
+    const args = ['conn', 'list', '--json']
+    const command = cliCommand({ binary: '/cache/powview', args, dataDir: '/srv/data', baseEnv: { KEEP: 'yes' } })
+    expect(command).toEqual({
+      command: '/cache/powview',
+      args: ['conn', 'list', '--json'],
+      env: { KEEP: 'yes', POWVIEW_DATA_DIR: '/srv/data' },
+    })
+    expect(command.args).not.toBe(args)
   })
 })
 
@@ -368,24 +577,23 @@ describe('PostgreSQL client tools', () => {
       missingPgTools({ env: { POWVIEW_PG_DUMP: '/opt/pg/pg_dump' }, platform: 'linux', isFile: () => false }),
     ).toEqual(['pg_restore', 'psql'])
   })
+
+  test('findAllOnPath keeps PATH order and skips empty entries', () => {
+    const files = new Set(['/a/psql', '/c/psql'])
+    expect(
+      findAllOnPath('psql', { pathValue: '/a::/b:/c', platform: 'linux', isFile: (file) => files.has(file) }),
+    ).toEqual(['/a/psql', '/c/psql'])
+  })
 })
 
 describe('messages', () => {
-  test('help lists the start options and points to the admin commands', () => {
+  test('help lists the start options, mentions the native binary, and points to the admin commands', () => {
     const text = helpText('0.1.0')
     expect(text.startsWith('powview 0.1.0')).toBe(true)
+    expect(text.toLowerCase()).not.toContain('bun')
+    expect(text).toContain('native binary')
     for (const flag of ['--port', '--host', '--data-dir', '--no-open', '--yes']) expect(text).toContain(flag)
     expect(text).toContain('powview help')
-  })
-
-  test('the Bun notice explains the options and names the install location', () => {
-    const missing = bunNotice({ old: [], runtimeDir: '/home/tester/.powview/runtime' })
-    expect(missing).toContain('not installed')
-    expect(missing).toContain('https://bun.sh')
-    expect(missing).toContain('/home/tester/.powview/runtime')
-    const old = bunNotice({ old: [{ bin: '/old/bun', version: '1.3.0' }], runtimeDir: '/r' })
-    expect(old).toContain('Bun 1.3.0 at /old/bun is too old')
-    expect(old).not.toContain('not installed')
   })
 
   test('the PostgreSQL notice names the missing tools and the install steps', () => {

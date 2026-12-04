@@ -1,0 +1,181 @@
+# Builds the platform binaries `npx powview` downloads, plus SHA256SUMS, and attaches them to
+# the GitHub Release for the tag. The version in package.json must match the tag.
+#
+#   git tag v0.1.11 && git push origin v0.1.11
+#
+# Assets: powview-linux-x64, powview-linux-arm64, powview-darwin-x64, powview-darwin-arm64,
+# powview-windows-x64.exe. Raw executables, no archives; the launcher streams them directly.
+name: Release binaries
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build the SPA the binary embeds
+        run: |
+          bun install --frozen-lockfile
+          bun run build:client
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cross toolchain for arm64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Build x64 and arm64
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml
+          cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml \
+            --target aarch64-unknown-linux-gnu
+          mkdir -p artifacts
+          cp crates/target/release/powview artifacts/powview-linux-x64
+          cp crates/target/aarch64-unknown-linux-gnu/release/powview artifacts/powview-linux-arm64
+          strip artifacts/powview-linux-x64
+          aarch64-linux-gnu-strip artifacts/powview-linux-arm64
+          chmod 0755 artifacts/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: artifacts/powview-linux-*
+          if-no-files-found: error
+
+  macos-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          bun install --frozen-lockfile
+          bun run build:client
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml
+          mkdir -p artifacts
+          cp crates/target/release/powview artifacts/powview-darwin-x64
+          strip artifacts/powview-darwin-x64
+          chmod 0755 artifacts/powview-darwin-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel
+          path: artifacts/powview-darwin-x64
+          if-no-files-found: error
+
+  macos-arm:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          bun install --frozen-lockfile
+          bun run build:client
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml
+          mkdir -p artifacts
+          cp crates/target/release/powview artifacts/powview-darwin-arm64
+          strip artifacts/powview-darwin-arm64
+          chmod 0755 artifacts/powview-darwin-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm
+          path: artifacts/powview-darwin-arm64
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          bun install --frozen-lockfile
+          bun run build:client
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          cargo build --release --locked -p powview-server --manifest-path crates/Cargo.toml
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Copy-Item crates/target/release/powview.exe artifacts/powview-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: artifacts/powview-windows-x64.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, macos-intel, macos-arm, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag must match package.json and the Rust workspace
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          rust_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/Cargo.toml | head -1)"
+          test "v$version" = "$GITHUB_REF_NAME" || {
+            echo "package.json is $version but the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          }
+          test "$rust_version" = "$version" || {
+            echo "crates/Cargo.toml is $rust_version but package.json is $version" >&2
+            exit 1
+          }
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: |
+          set -euo pipefail
+          ls -l
+          sha256sum powview-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release if needed, then attach the binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; adding the binaries."
+          else
+            gh release create "$tag" --verify-tag --generate-notes --title "pow/view ${tag#v}"
+          fi
+          gh release upload "$tag" artifacts/* --clobber

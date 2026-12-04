@@ -73,7 +73,9 @@ Notes:
   file embeds the SPA and its `.br`/`.gz` copies; the reference needs Bun plus
   `dist/client` and `dist/server`. The 827 MiB `node_modules` includes dev
   dependencies, so the full-install ratio is an upper bound; the
-  minimum-deploy ratio (5.9×) is not.
+  minimum-deploy ratio (5.9×) is not. Since Phase 10 both the npm package and
+  the Docker image ship this Rust binary; the Bun column describes the
+  reference implementation kept as the oracle.
 - `GET /` returns 2,415 B from the Rust binary (`dist/spa/index.html`) and
   1,057 B from the reference (`dist/client/index.html`). Each build emits its
   own asset manifest, so the bytes differ; both are the shell for their own
@@ -771,3 +773,37 @@ End-to-end proof: Playwright (Chromium) login → create connection →
 connections/databases/grid/SQL/jobs against the release binary, 0 API
 failures and 0 console errors; a 64-call curl smoke over all 62
 functions; served `index.html` md5-identical to `dist/spa`.
+
+## Phase 10 (Rust distribution: npm and Docker)
+
+The shipped paths now use the Rust binary. Nothing in the release artifacts
+runs Bun or ships the TypeScript server.
+
+| Artifact | Before (Bun/TS) | Phase 10 (Rust) |
+| --- | --- | --- |
+| npm package | 13 MB `dist` + `start.js`, plus a 102.3 MiB Bun runtime downloaded on first run | **46 KB** (46,365 bytes), 6 files (launcher, README, LICENSE, NOTICE, package.json); first run downloads the 19.8 MB binary and verifies `SHA256SUMS` |
+| Docker image | `oven/bun:1.4.4-distroless` + bundled `start.js` + `dist` | **183 MB** Debian image with one 19.8 MB binary, PostgreSQL 18 client tools, uid 1000, `/data` volume |
+| Platform binaries | none | 5 release assets: linux x64/arm64, darwin x64/arm64, windows x64 |
+| Health check | Bun `fetch` one-liner | `powview status --json` (the binary itself) |
+| Image build | Bun stage per platform under QEMU | native amd64 runner plus `ubuntu-24.04-arm`, manifests merged |
+
+Details verified at integration:
+
+- `docker build` from a clean context: client stage 28 s of build steps,
+  Rust stage 7 min 17 s (`lto=fat`, `CARGO_BUILD_JOBS=2`), runtime image
+  183 MB. Boot: `/healthz` 200, `/api/auth/state` 200, `/` served the
+  embedded 2,415 B SPA shell, `/api/v1/status` 401 without a token, `powview
+  status --json` and `powview conn list --json` inside the container as uid
+  1000, `pg_dump 18.7`, SIGTERM exit 0.
+- npm: `bun test npm/launcher.test.ts` 46 passed; `bun check`, `bun run lint`
+  green; `bun run build:npm` produces the 72 KB, 6-file package. The launcher
+  tests use a loopback HTTP fixture for the download, checksum, cache and
+  failure paths, so no test touches GitHub.
+- Release workflow: `.github/workflows/release-binaries.yml` builds the five
+  assets and `SHA256SUMS`; it refuses a tag that does not match
+  `package.json`. `publish-image.yml` now builds each architecture on its own
+  runner and merges the manifests, instead of compiling Rust under QEMU.
+
+Not measured: the old Bun image size on this machine (not rebuilt), the arm64
+image build time on a native arm runner, and a real `npx powview` against a
+published release (the workflow and a local release fixture cover it).

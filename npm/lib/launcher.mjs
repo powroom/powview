@@ -1,32 +1,33 @@
-// Code behind the `powview` command (npx powview, bunx powview). See bin/powview.mjs.
+// Code behind the `powview` command (npx powview). See bin/powview.mjs.
 //
-// Runs on Node.js 18 or newer and on Bun, with no dependencies. pow/view's server needs Bun, so the
-// launcher finds Bun 1.4.4 or newer (or offers to install it into ~/.powview/runtime), then runs
-// start.js with it. Other commands go to the admin CLI bundle, dist/cli/powview.js.
+// Runs on Node.js 18 or newer, with no dependencies. pow/view is a native Rust binary:
+// this launcher finds and runs it, downloading the release asset for this platform on first use.
 // Importing this module does nothing: main() does the work.
 
-import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { chmodSync, createWriteStream, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { constants as osConstants, homedir } from 'node:os'
 import path from 'node:path'
-import readline from 'node:readline'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
-const MIN_BUN_VERSION = '1.4.4'
 const DEFAULT_PORT = 3333
 const DEFAULT_HOST = '127.0.0.1'
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url))
 const SERVER_WAIT_MS = 15000
 const SERVER_POLL_MS = 300
-const BUN_OS = new Map([
-  ['linux', 'linux'],
-  ['darwin', 'darwin'],
-  ['win32', 'windows'],
-])
-const BUN_CPU = new Map([
-  ['x64', 'x64'],
-  ['arm64', 'aarch64'],
+
+const RELEASE_BASE = 'https://github.com/powroom/powview/releases/download'
+const CHECKSUMS_ASSET = 'SHA256SUMS'
+const BINARY_ASSETS = new Map([
+  ['linux/x64', 'powview-linux-x64'],
+  ['linux/arm64', 'powview-linux-arm64'],
+  ['darwin/x64', 'powview-darwin-x64'],
+  ['darwin/arm64', 'powview-darwin-arm64'],
+  ['win32/x64', 'powview-windows-x64.exe'],
 ])
 const SERVE_VALUE_FLAGS = new Set(['--port', '--host', '--data-dir'])
 const REGISTRY_LATEST_URL = 'https://registry.npmjs.org/powview/latest'
@@ -56,6 +57,21 @@ function usageError(message) {
   return { mode: 'error', message }
 }
 
+/** An error whose message is complete enough to print as "powview: <message>". */
+function launcherError(message) {
+  const error = new Error(message)
+  error.name = 'PowviewLauncherError'
+  return error
+}
+
+function isLauncherError(error) {
+  return error instanceof Error && error.name === 'PowviewLauncherError'
+}
+
+function errorText(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 // ---- versions and ports -----------------------------------------------------------------------
 
 /** "1.4.4", "v1.4.4" or "1.4.4-canary" as [1, 4, 4]. Null when the text does not start with a version. */
@@ -75,11 +91,6 @@ export function compareVersions(a, b) {
   return 0
 }
 
-export function isSupportedBun(version) {
-  const order = compareVersions(version, MIN_BUN_VERSION)
-  return order !== null && order >= 0
-}
-
 /** A port from a flag: a whole number from 1 to 65535, otherwise null. */
 export function parsePortFlag(value) {
   const text = String(value ?? '').trim()
@@ -93,7 +104,7 @@ export function parsePortFlag(value) {
 /**
  * Reads the command line. Returns one of:
  *   { mode: 'serve', options }  start the server: no command, or "start" / "serve"
- *   { mode: 'cli', args }       an admin command, passed on to dist/cli/powview.js
+ *   { mode: 'cli', args }       an admin command, passed on to the native binary
  *   { mode: 'help' }            powview --help
  *   { mode: 'version' }         powview --version
  *   { mode: 'error', message }  a bad flag or value
@@ -157,11 +168,6 @@ export function resolveDataDir({ flag, env, homeDir, platform }) {
   return p.resolve(expanded)
 }
 
-/** Where a private copy of Bun is installed. It lives under ~/.powview even when the data folder moves. */
-export function runtimeDirFor(homeDir, platform) {
-  return pathsFor(platform).join(homeDir, '.powview', 'runtime')
-}
-
 /** Settings for starting the server. Flags win over environment variables, which win over defaults. */
 export function serveSettings({ options, env, homeDir, platform }) {
   return {
@@ -173,12 +179,11 @@ export function serveSettings({ options, env, homeDir, platform }) {
   }
 }
 
-export function childEnv(baseEnv, settings) {
+/** The environment for the native server process. */
+export function childEnv(baseEnv, dataDir) {
   return {
     ...baseEnv,
-    PORT: settings.port,
-    HOST: settings.host,
-    POWVIEW_DATA_DIR: settings.dataDir,
+    POWVIEW_DATA_DIR: dataDir,
     POWVIEW_INSTALL: 'npm',
   }
 }
@@ -229,83 +234,224 @@ export function serverUrl(host, port) {
   return `http://${name}:${port}/`
 }
 
-// ---- finding Bun ------------------------------------------------------------------------------
+// ---- the native binary ------------------------------------------------------------------------
 
-/** Every file called `command` in the PATH folders, in PATH order. `isFile` is injected for tests. */
-export function findAllOnPath(command, { pathValue, platform, isFile }) {
-  const p = pathsFor(platform)
-  const file = exeName(command, platform)
-  const separator = platform === 'win32' ? ';' : ':'
-  const found = []
-  for (const entry of String(pathValue ?? '').split(separator)) {
-    const dir = entry.trim().replace(/^"(.*)"$/, '$1')
-    if (dir === '') continue
-    const candidate = p.join(dir, file)
-    if (!found.includes(candidate) && isFile(candidate)) found.push(candidate)
-  }
-  return found
+/** The release asset for a platform and architecture, or null when there is none. */
+export function binaryAsset({ platform, arch }) {
+  return BINARY_ASSETS.get(`${platform}/${arch}`) ?? null
+}
+
+/** The platform/architecture pairs that have a release asset. */
+export function supportedBinaryPlatforms() {
+  return [...BINARY_ASSETS.keys()]
 }
 
 /**
- * Places where the npm `bun` package, installed into the runtime folder, keeps its binary: the
- * package's own bin folder (its install script puts the real binary there), the npm .bin shim, or
- * the platform package @oven/bun-<os>-<cpu>.
+ * Where the binary for this version is cached: ~/.powview/bin/v<version>/<asset>.
+ * It lives under ~/.powview even when the data folder moves. Null for an unsupported platform.
  */
-export function privateBunCandidates({ runtimeDir, platform, arch }) {
-  const p = pathsFor(platform)
-  const modules = p.join(runtimeDir, 'node_modules')
-  const exe = exeName('bun', platform)
-  const candidates = [p.join(modules, 'bun', 'bin', exe)]
-  if (platform !== 'win32') candidates.push(p.join(modules, '.bin', 'bun'))
-  const os = BUN_OS.get(platform)
-  const cpu = BUN_CPU.get(arch)
-  if (os && cpu) candidates.push(p.join(modules, '@oven', `bun-${os}-${cpu}`, 'bin', exe))
-  return candidates
+export function binaryCachePath({ version, platform, arch, homeDir }) {
+  const asset = binaryAsset({ platform, arch })
+  if (asset === null) return null
+  return pathsFor(platform).join(homeDir, '.powview', 'bin', `v${version}`, asset)
 }
 
-/**
- * Picks the Bun that runs the server. Order: the Bun running this launcher, then bun on PATH,
- * then the private copy in ~/.powview/runtime. The first one that reports 1.4.4 or newer wins.
- * `probe.isFile(file)` and `probe.versionOf(bin)` (null when the file does not run) are injected.
- * Returns { bin, version, source, old }, where old lists the copies that were found but are too old
- * or do not run.
- */
-export function findBun({ env, platform, arch, homeDir, execPath, runningVersion, probe }) {
-  const candidates = []
-  if (runningVersion) candidates.push({ bin: execPath, source: 'runtime', version: runningVersion })
-  const onPath = findAllOnPath('bun', { pathValue: pathEnvOf(env), platform, isFile: probe.isFile })
-  for (const bin of onPath) candidates.push({ bin, source: 'path' })
-  for (const bin of privateBunCandidates({ runtimeDir: runtimeDirFor(homeDir, platform), platform, arch })) {
-    if (probe.isFile(bin)) candidates.push({ bin, source: 'private' })
+function releaseBase(baseUrl) {
+  const chosen = nonEmpty(baseUrl) ?? RELEASE_BASE
+  return chosen.replace(/\/+$/, '')
+}
+
+/** The URL of a release asset for this version: <base>/v<version>/<asset>. */
+export function binaryReleaseUrl({ version, asset, baseUrl }) {
+  return `${releaseBase(baseUrl)}/v${version}/${asset}`
+}
+
+/** The checksum for an asset from a SHA256SUMS file (coreutils format: "<hex>  <name>"). */
+export function checksumFor(sumsText, asset) {
+  for (const line of String(sumsText ?? '').split(/\r?\n/)) {
+    const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line.trimEnd())
+    if (match && match[2] === asset) return match[1]
   }
-  const old = []
-  const seen = new Set()
-  for (const candidate of candidates) {
-    if (seen.has(candidate.bin)) continue
-    seen.add(candidate.bin)
-    const version = candidate.version ?? probe.versionOf(candidate.bin)
-    if (version && isSupportedBun(version)) {
-      return { bin: candidate.bin, version, source: candidate.source, old }
+  return null
+}
+
+function unsupportedPlatformMessage(platform, arch) {
+  return (
+    `No powview binary is available for ${platform}/${arch}. ` +
+    `Supported: ${supportedBinaryPlatforms().join(', ')}. ` +
+    'Set POWVIEW_BINARY to a binary you built yourself.'
+  )
+}
+
+function makeExecutable(file, platform) {
+  if (platform === 'win32') return
+  try {
+    chmodSync(file, 0o755)
+  } catch (error) {
+    throw launcherError(`Could not make ${file} executable: ${errorText(error)}`)
+  }
+}
+
+async function fetchOk(url, { fetchImpl, version }) {
+  let response
+  try {
+    response = await fetchImpl(url)
+  } catch (error) {
+    throw launcherError(
+      `Could not download ${url}: ${errorText(error)}. ` +
+        'Check your network connection, or set POWVIEW_BINARY to a binary you built yourself.',
+    )
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {})
+    if (response.status === 404) {
+      throw launcherError(
+        `The powview v${version} release is not published yet (HTTP 404 for ${url}). ` +
+          'Try again later, or set POWVIEW_BINARY to a binary you built yourself.',
+      )
     }
-    old.push({ bin: candidate.bin, version: version ?? null })
+    const status = `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`
+    throw launcherError(`Could not download ${url} (${status}).`)
   }
-  return { bin: null, version: null, source: null, old }
+  return response
 }
 
-/** The npm program that installs Bun. Under Node, the npm that came with it; otherwise npm on PATH. */
-export function npmCommand({ platform, execPath, isNode, isFile }) {
-  if (isNode) {
-    const p = pathsFor(platform)
-    const dir = p.dirname(execPath)
-    const candidates = [
-      p.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-      p.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    ]
-    const cli = candidates.find((file) => isFile(file))
-    if (cli) return { command: execPath, args: [cli], shell: false }
+/**
+ * Downloads the release asset and its checksums into the cache folder. Streams the asset to a temp
+ * file next to the cache path, verifies its SHA-256, then renames it into place. A failed download
+ * or checksum leaves no temp file behind.
+ */
+async function downloadBinary({ version, asset, platform, arch, homeDir, baseUrl, fetchImpl, log }) {
+  const cachePath = binaryCachePath({ version, platform, arch, homeDir })
+  if (cachePath === null) throw launcherError(unsupportedPlatformMessage(platform, arch))
+  const p = pathsFor(platform)
+  const folder = p.dirname(cachePath)
+  try {
+    mkdirSync(folder, { recursive: true })
+  } catch (error) {
+    throw launcherError(`Could not create ${folder}: ${errorText(error)}`)
   }
-  if (platform === 'win32') return { command: 'npm.cmd', args: [], shell: true }
-  return { command: 'npm', args: [], shell: false }
+
+  log(`Downloading powview ${version} for ${platform}/${arch} ...`)
+  const sumsUrl = binaryReleaseUrl({ version, asset: CHECKSUMS_ASSET, baseUrl })
+  const assetUrl = binaryReleaseUrl({ version, asset, baseUrl })
+  const sumsResponse = await fetchOk(sumsUrl, { fetchImpl, version })
+  let sumsText
+  try {
+    sumsText = await sumsResponse.text()
+  } catch (error) {
+    throw launcherError(
+      `Could not read SHA256SUMS from ${sumsUrl}: ${errorText(error)}. ` +
+        'Check your network connection, or set POWVIEW_BINARY to a binary you built yourself.',
+    )
+  }
+  const expected = checksumFor(sumsText, asset)
+  if (expected === null) {
+    throw launcherError(
+      `The SHA256SUMS file from ${sumsUrl} has no checksum for ${asset}. ` +
+        'Set POWVIEW_BINARY to a binary you built yourself.',
+    )
+  }
+
+  const response = await fetchOk(assetUrl, { fetchImpl, version })
+  if (!response.body) throw launcherError(`The download of ${asset} from ${assetUrl} returned no data.`)
+
+  const tempPath = p.join(folder, `${asset}.${process.pid}.${Date.now()}.tmp`)
+  const hash = createHash('sha256')
+  const hasher = new Transform({
+    transform(chunk, _encoding, callback) {
+      hash.update(chunk)
+      callback(null, chunk)
+    },
+  })
+  try {
+    await pipeline(Readable.fromWeb(response.body), hasher, createWriteStream(tempPath, { mode: 0o755 }))
+    const actual = hash.digest('hex')
+    if (actual !== expected) {
+      throw launcherError(
+        `The downloaded ${asset} does not match SHA256SUMS (expected ${expected}, got ${actual}). ` +
+          'The download was deleted; try again, or set POWVIEW_BINARY to a binary you built yourself.',
+      )
+    }
+    makeExecutable(tempPath, platform)
+    renameSync(tempPath, cachePath)
+  } catch (error) {
+    try {
+      unlinkSync(tempPath)
+    } catch {
+      // Already gone, or never created.
+    }
+    if (isLauncherError(error)) throw error
+    throw launcherError(
+      `Could not download ${asset} from ${assetUrl}: ${errorText(error)}. ` +
+        'Check your network connection, or set POWVIEW_BINARY to a binary you built yourself.',
+    )
+  }
+  log(`Saved the native binary to ${cachePath}.`)
+  return cachePath
+}
+
+/**
+ * Finds the native binary to run. Order: POWVIEW_BINARY when it points at a file, then the cache at
+ * ~/.powview/bin/v<version>/<asset>, then a download of the release asset. Makes no download when
+ * the binary is already available. `fetchImpl`, `isFile` and `log` are injected for tests.
+ */
+export async function resolveBinary({
+  env,
+  homeDir,
+  platform,
+  arch,
+  version,
+  fetchImpl = globalThis.fetch,
+  isFile,
+  log = (message) => console.error(message),
+}) {
+  const checkFile =
+    isFile ??
+    ((file) => {
+      try {
+        return statSync(file).isFile()
+      } catch {
+        return false
+      }
+    })
+
+  const fromEnv = nonEmpty(env.POWVIEW_BINARY)
+  if (fromEnv !== undefined) {
+    if (checkFile(fromEnv)) return { bin: fromEnv, source: 'env' }
+    throw launcherError(`POWVIEW_BINARY is set to ${fromEnv}, but no file exists there.`)
+  }
+
+  const asset = binaryAsset({ platform, arch })
+  if (asset === null) throw launcherError(unsupportedPlatformMessage(platform, arch))
+  const cachePath = binaryCachePath({ version, platform, arch, homeDir })
+  if (cachePath === null) throw launcherError(unsupportedPlatformMessage(platform, arch))
+  if (checkFile(cachePath)) {
+    makeExecutable(cachePath, platform)
+    return { bin: cachePath, source: 'cache' }
+  }
+
+  const baseUrl = env.POWVIEW_RELEASE_BASE
+  const bin = await downloadBinary({ version, asset, platform, arch, homeDir, baseUrl, fetchImpl, log })
+  return { bin, source: 'download' }
+}
+
+/** The command that starts the server. Flags carry host and port; the data folder travels in the environment. */
+export function serveCommand({ binary, settings, baseEnv = process.env }) {
+  return {
+    command: binary,
+    args: ['serve', '--host', settings.host, '--port', String(settings.port)],
+    env: childEnv(baseEnv, settings.dataDir),
+  }
+}
+
+/** The command for an admin command such as "conn list" or "query". Arguments are passed on unchanged. */
+export function cliCommand({ binary, args, dataDir, baseEnv = process.env }) {
+  return {
+    command: binary,
+    args: [...args],
+    env: cliEnv(baseEnv, dataDir),
+  }
 }
 
 // ---- PostgreSQL client tools ------------------------------------------------------------------
@@ -324,11 +470,29 @@ export function missingPgTools({ env, platform, isFile }) {
   return missing
 }
 
+/** Every file called `command` in the PATH folders, in PATH order. `isFile` is injected for tests. */
+export function findAllOnPath(command, { pathValue, platform, isFile }) {
+  const p = pathsFor(platform)
+  const file = exeName(command, platform)
+  const separator = platform === 'win32' ? ';' : ':'
+  const found = []
+  for (const entry of String(pathValue ?? '').split(separator)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1')
+    if (dir === '') continue
+    const candidate = p.join(dir, file)
+    if (!found.includes(candidate) && isFile(candidate)) found.push(candidate)
+  }
+  return found
+}
+
 // ---- text -------------------------------------------------------------------------------------
 
 export function helpText(version) {
   return [
     `powview ${version}: a web app for browsing and managing PostgreSQL databases`,
+    '',
+    'pow/view runs as a native binary. The first run downloads it from GitHub Releases',
+    'and caches it in ~/.powview/bin.',
     '',
     'Usage:',
     '  powview                    start pow/view (same as "powview start")',
@@ -339,28 +503,14 @@ export function helpText(version) {
     '  --host <address>         address to listen on (default: $HOST, else 127.0.0.1)',
     '  --data-dir <path>        data folder (default: $POWVIEW_DATA_DIR, else ~/.powview)',
     '  --no-open                do not open the browser',
-    '  -y, --yes                install Bun without asking, when it is missing',
+    '  -y, --yes                accepted for compatibility (the binary is downloaded automatically)',
     '  -v, --version            print the version',
     '  -h, --help               show this help',
     '',
+    'Set POWVIEW_BINARY to run a binary you built yourself, and POWVIEW_RELEASE_BASE to use a mirror.',
     'The admin commands (status, tables, query, dump, restore, ...) talk to the running server.',
     'Run "powview help" to see them.',
   ].join('\n')
-}
-
-export function bunNotice({ old, runtimeDir }) {
-  const lines = [`NOTICE: pow/view runs on the Bun runtime (version ${MIN_BUN_VERSION} or newer), not on Node.js.`]
-  if (old.length === 0) lines.push('Bun is not installed on this computer.')
-  for (const copy of old) {
-    if (copy.version) lines.push(`Bun ${copy.version} at ${copy.bin} is too old.`)
-    else lines.push(`Found ${copy.bin}, but it does not run.`)
-  }
-  lines.push('', 'You can:')
-  lines.push(`  1. Let powview install Bun ${MIN_BUN_VERSION} into ${runtimeDir}.`)
-  lines.push('     That is about 100 MB of disk space (the size depends on the platform).')
-  lines.push('     Nothing else on this computer changes: no system install, no PATH or shell change.')
-  lines.push('  2. Install Bun yourself from https://bun.sh, then run powview again.')
-  return lines.join('\n')
 }
 
 export function pgToolsNotice(missing) {
@@ -379,28 +529,16 @@ export function pgToolsNotice(missing) {
 
 // ---- running things ---------------------------------------------------------------------------
 
-const realProbe = {
-  isFile(file) {
-    try {
-      return statSync(file).isFile()
-    } catch {
-      return false
-    }
-  },
-  versionOf(bin) {
-    const result = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10000, windowsHide: true })
-    if (result.error || result.status !== 0) return null
-    const version = String(result.stdout).trim()
-    return parseVersion(version) ? version : null
-  },
-}
-
 function packageVersion() {
-  try {
-    return JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')).version ?? 'unknown'
-  } catch {
-    return 'unknown'
+  for (const file of [path.join(PACKAGE_DIR, 'package.json'), path.join(PACKAGE_DIR, '..', 'package.json')]) {
+    try {
+      const version = JSON.parse(readFileSync(file, 'utf8')).version
+      if (typeof version === 'string' && version !== '') return version
+    } catch {
+      // Try the next file.
+    }
   }
+  return 'unknown'
 }
 
 /** Resolves when the URL answers with any HTTP response. Stops early when isGone() is true. */
@@ -457,93 +595,9 @@ function openBrowser(url, platform) {
   child.unref()
 }
 
-function quoteForShell(arg) {
-  return /[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg
-}
-
-/** Asks one question on the terminal. An empty string when the input ends or Ctrl+C is pressed. */
-function ask(question) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stderr })
-    rl.on('close', () => resolve(''))
-    rl.on('SIGINT', () => rl.close())
-    rl.question(question, (answer) => {
-      resolve(answer)
-      rl.close()
-    })
-  })
-}
-
-/** Installs Bun 1.4.4 into the runtime folder only. Resolves with npm's exit code. */
-function installBun(runtimeDir, isNode, platform, isFile) {
-  mkdirSync(runtimeDir, { recursive: true })
-  const npm = npmCommand({ platform, execPath: process.execPath, isNode, isFile })
-  const args = [...npm.args, 'install', '--prefix', runtimeDir, '--no-save', '--no-audit', '--no-fund']
-  args.push(`bun@${MIN_BUN_VERSION}`)
-  console.error(`Installing Bun ${MIN_BUN_VERSION} into ${runtimeDir} ...`)
-  const child = npm.shell
-    ? spawn([npm.command, ...args].map(quoteForShell).join(' '), { stdio: 'inherit', shell: true, windowsHide: true })
-    : spawn(npm.command, args, { stdio: 'inherit', windowsHide: true })
-  return waitForExit(child)
-}
-
-/**
- * Returns the Bun binary to run, or null after printing why there is none. Asks before installing,
- * unless --yes was given. Without a terminal it never installs unless --yes was given.
- */
-async function ensureBun({ env, homeDir, platform, arch, yes, isNode }) {
-  const lookup = () =>
-    findBun({
-      env,
-      platform,
-      arch,
-      homeDir,
-      execPath: process.execPath,
-      runningVersion: process.versions.bun ?? null,
-      probe: realProbe,
-    })
-  const found = lookup()
-  if (found.bin !== null) return found.bin
-
-  const runtimeDir = runtimeDirFor(homeDir, platform)
-  console.error(bunNotice({ old: found.old, runtimeDir }))
-  if (!yes) {
-    if (!process.stdin.isTTY) {
-      console.error(
-        `Not running in a terminal, so Bun was not installed. Install Bun from https://bun.sh, or run "powview --yes" to let powview install Bun ${MIN_BUN_VERSION}.`,
-      )
-      return null
-    }
-    const answer = await ask('Install it now? [y/N] ')
-    if (!/^y(es)?$/i.test(answer.trim())) {
-      console.error('Nothing was installed. Install Bun from https://bun.sh, then run powview again.')
-      return null
-    }
-  }
-
-  const code = await installBun(runtimeDir, isNode, platform, realProbe.isFile)
-  if (code !== 0) {
-    console.error(`powview: installing Bun failed (npm exit code ${code}). Install Bun from https://bun.sh instead.`)
-    return null
-  }
-  const installed = lookup()
-  if (installed.bin === null) {
-    console.error(
-      `powview: Bun ${MIN_BUN_VERSION} was installed but does not run. Install Bun from https://bun.sh instead.`,
-    )
-    return null
-  }
-  return installed.bin
-}
-
-async function serve(bun, settings, platform) {
-  const startJs = path.join(PACKAGE_DIR, 'start.js')
-  if (!existsSync(startJs)) {
-    console.error(`powview: ${startJs} is missing. Reinstall the powview package.`)
-    return 1
-  }
+async function serve(binary, settings, platform) {
   console.error(`Data folder: ${settings.dataDir}`)
-  const missing = missingPgTools({ env: process.env, platform, isFile: realProbe.isFile })
+  const missing = missingPgTools({ env: process.env, platform, isFile: statIsFile })
   if (missing.length > 0) console.error(`\n${pgToolsNotice(missing)}\n`)
 
   const url = serverUrl(settings.host, settings.port)
@@ -556,7 +610,8 @@ async function serve(bun, settings, platform) {
 
   // Started now and read after the server is up, so the check never delays the start.
   const latestCheck = latestRegistryVersion({ env: process.env })
-  const child = spawn(bun, [startJs], { stdio: 'inherit', env: childEnv(process.env, settings), windowsHide: true })
+  const { command, args, env } = serveCommand({ binary, settings })
+  const child = spawn(command, args, { stdio: 'inherit', env, windowsHide: true })
   let gone = false
   const exited = waitForExit(child).then((code) => {
     gone = true
@@ -586,14 +641,18 @@ async function serve(bun, settings, platform) {
   return exited
 }
 
-function runCli(bun, args, env) {
-  const cliJs = path.join(PACKAGE_DIR, 'dist', 'cli', 'powview.js')
-  if (!existsSync(cliJs)) {
-    console.error(`powview: ${cliJs} is missing. Reinstall the powview package.`)
-    return Promise.resolve(1)
-  }
-  const child = spawn(bun, [cliJs, ...args], { stdio: 'inherit', env, windowsHide: true })
+function runCli(binary, args, dataDir) {
+  const command = cliCommand({ binary, args, dataDir })
+  const child = spawn(command.command, command.args, { stdio: 'inherit', env: command.env, windowsHide: true })
   return waitForExit(child)
+}
+
+function statIsFile(file) {
+  try {
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -617,20 +676,26 @@ export async function main(argv) {
 
   const platform = process.platform
   const homeDirectory = homedir()
-  const bun = await ensureBun({
-    env: process.env,
-    homeDir: homeDirectory,
-    platform,
-    arch: process.arch,
-    yes: parsed.mode === 'serve' && parsed.options.yes,
-    isNode: !process.versions.bun,
-  })
-  if (bun === null) return 1
+  const version = packageVersion()
+  let binary
+  try {
+    binary = await resolveBinary({
+      env: process.env,
+      homeDir: homeDirectory,
+      platform,
+      arch: process.arch,
+      version,
+      isFile: statIsFile,
+    })
+  } catch (error) {
+    console.error(`powview: ${errorText(error)}`)
+    return 1
+  }
 
   if (parsed.mode === 'cli') {
     const dataDir = resolveDataDir({ flag: undefined, env: process.env, homeDir: homeDirectory, platform })
-    return runCli(bun, parsed.args, cliEnv(process.env, dataDir))
+    return runCli(binary.bin, parsed.args, dataDir)
   }
   const settings = serveSettings({ options: parsed.options, env: process.env, homeDir: homeDirectory, platform })
-  return serve(bun, settings, platform)
+  return serve(binary.bin, settings, platform)
 }
