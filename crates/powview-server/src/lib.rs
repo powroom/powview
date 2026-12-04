@@ -6,6 +6,8 @@
 //! following phase follows.
 
 #![warn(missing_docs)]
+// Product code stays safe; the only `unsafe` blocks are environment helpers inside `#[cfg(test)]`.
+#![cfg_attr(not(test), forbid(unsafe_code))]
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;

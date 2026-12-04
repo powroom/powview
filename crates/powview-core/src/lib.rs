@@ -5,6 +5,8 @@
 //! kept free of I/O so it can be tested directly.
 
 #![warn(missing_docs)]
+// Product code stays safe; the only `unsafe` blocks are environment helpers inside `#[cfg(test)]`.
+#![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod access;
 pub mod activity;
