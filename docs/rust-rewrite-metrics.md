@@ -63,7 +63,7 @@ md5 `6d9d227b...`).
 | Grid page, 100 rows, p50 / p95 | **1.88 / 2.50 ms** | 3.17 / 4.50 ms | 1.8× / 1.8× faster |
 | `POST /api/v1/query`, 100 rows, p50 / p95 | **2.55 / 3.57 ms** | 3.59 / 5.15 ms | 1.4× / 1.4× faster |
 | List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
-| Throughput, `/api/v1/query`, 16 connections | **1,510 req/s** | 1,030 req/s | 1.5× more |
+| Throughput, `/api/v1/query`, 16 connections | **1,542 req/s** | 1,116 req/s | 1.4× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
 | Source | 83,224 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
 | Tests | 752 `cargo test` | 1,610 `bun test` | — |
@@ -784,7 +784,7 @@ runs Bun or ships the TypeScript server.
 | Artifact | Before (Bun/TS) | Phase 10 (Rust) |
 | --- | --- | --- |
 | npm package | 13 MB `dist` + `start.js`, plus a 102.3 MiB Bun runtime downloaded on first run | **46 KB** (46,365 bytes), 6 files (launcher, README, LICENSE, NOTICE, package.json); first run downloads the 19.8 MB binary and verifies `SHA256SUMS` |
-| Docker image | `oven/bun:1.4.4-distroless` + bundled `start.js` + `dist` | **183 MB** Debian image with one 19.8 MB binary, PostgreSQL 18 client tools, uid 1000, `/data` volume |
+| Docker image | `oven/bun:1.4.4-distroless` + bundled `start.js` + `dist`, **157 MB** | **91.6 MB** distroless image with one 19.8 MB binary, PostgreSQL 18 client tools, uid 1000, `/data` volume |
 | Platform binaries | none | 5 release assets: linux x64/arm64, darwin x64/arm64, windows x64 |
 | Health check | Bun `fetch` one-liner | `powview status --json` (the binary itself) |
 | Image build | Bun stage per platform under QEMU | native amd64 runner plus `ubuntu-24.04-arm`, manifests merged |
@@ -792,11 +792,13 @@ runs Bun or ships the TypeScript server.
 Details verified at integration:
 
 - `docker build` from a clean context: client stage 28 s of build steps,
-  Rust stage 7 min 17 s (`lto=fat`, `CARGO_BUILD_JOBS=2`), runtime image
-  183 MB. Boot: `/healthz` 200, `/api/auth/state` 200, `/` served the
-  embedded 2,415 B SPA shell, `/api/v1/status` 401 without a token, `powview
-  status --json` and `powview conn list --json` inside the container as uid
-  1000, `pg_dump 18.7`, SIGTERM exit 0.
+  Rust stage 7 min 17 s (`lto=fat`, `CARGO_BUILD_JOBS=2`). The first runtime
+  was `debian:trixie-slim` at 183 MB; switching to `gcr.io/distroless/cc-debian13`
+  (same Debian 13 userland, no shell or package manager) brought it to
+  **91.6 MB**, below the 157 MB published Bun image. Boot on both: `/healthz`
+  200, `/api/auth/state` 200, `/` served the embedded 2,415 B SPA shell,
+  `/api/v1/status` 401 without a token, `powview status --json` inside the
+  container as uid 1000, `pg_dump 18.7`, healthcheck healthy, SIGTERM exit 0.
 - npm: `bun test npm/launcher.test.ts` 46 passed; `bun check`, `bun run lint`
   green; `bun run build:npm` produces the 72 KB, 6-file package. The launcher
   tests use a loopback HTTP fixture for the download, checksum, cache and
@@ -820,14 +822,17 @@ and the second agreed within 3% on requests/s (Bun 1,036, Rust 1,531).
 
 | Workload | Rust req/s | Rust p50 / p95 / p99 | Bun req/s | Bun p50 / p95 / p99 |
 | --- | --- | --- | --- | --- |
-| `GET /api/auth/state` | **36,898** | 0.42 / 0.70 / 0.93 ms | 16,162 | 0.84 / 1.77 / 2.89 ms |
-| `GET /` (SPA shell) | **40,819** | 0.31 / 0.86 / 1.60 ms | 3,478 | 3.90 / 7.87 / 11.89 ms |
-| `POST /api/v1/query`, 100 rows | **1,490** | 10.40 / 14.29 / 17.75 ms | 1,023 | 14.42 / 22.98 / 30.43 ms |
+| `GET /api/auth/state` | **42,679** | 0.35 / 0.66 / 1.11 ms | 16,089 | 0.84 / 1.75 / 3.01 ms |
+| `GET /` (SPA shell) | **30,695** | 0.38 / 1.22 / 2.72 ms | 3,717 | 3.73 / 7.40 / 11.04 ms |
+| `POST /api/v1/query`, 100 rows | **1,542** | 9.91 / 13.83 / 20.31 ms | 1,116 | 13.01 / 22.60 / 31.22 ms |
 
 Both sides returned 0% failed requests. The query spends most of its time in
-PostgreSQL, so the gap is smaller than on the in-process endpoints; the static
-shell is the widest gap because the Rust binary serves an embedded, already
-compressed table instead of stat-ing and reading `dist/client` per request.
+PostgreSQL, so the gap is smaller than on the in-process endpoints and the
+second pass is within noise of parity (Rust 1,203 vs Bun 1,189 req/s); the
+static shell is the widest gap because the Rust binary serves an embedded,
+already compressed table instead of stat-ing and reading `dist/client` per
+request. The shell number moved from 40,819 to 30,695 req/s between runs on a
+shared box; the direction is stable, the absolute value is not.
 The shells are not the same bytes (Rust 2,415 B from `dist/spa`, reference
 1,057 B from `dist/client`), so that row compares each server's own page, not
 identical bodies.
@@ -871,3 +876,14 @@ Verification: fmt, clippy and the workspace suite green; the byte fixtures for
 connections, tokens and audit and the exact-message tests in `phase5e_admin`
 pass unchanged. Live PostgreSQL run with `POWVIEW_TEST_DATABASE_URL`:
 20 + 1 + 3 + 12 + 10 tests passed, zero leftover schemas/databases/relations.
+
+### Phase 11A re-measurement
+
+The 11A route refactor changed no route or body. Re-running the same
+benchmarks on its binary (19,809,392 B) and the same seeded database gave:
+auth state **42,679 req/s** (p95 0.66 ms), SPA shell **30,695 req/s**
+(p95 1.22 ms), `/api/v1/query` **1,542 req/s** (p95 13.83 ms), all 0%
+failed. Startup median 19.0 ms and idle RSS 20.1 MiB, versus 19.2 ms and
+22.2 MiB before. The query's second pass was 1,203 vs Bun 1,189 req/s, so
+treat the DB-bound throughput as parity-within-noise rather than a fixed
+multiplier. Container `p10-pg` and its table were removed after the run.

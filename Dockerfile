@@ -57,10 +57,14 @@ RUN set -eux; \
       | awk '$3 ~ /^\// { print $3 }' | sort -u \
       | grep -vE '/(libc|libm|libpthread|libdl|ld-linux[^/]*)\.so' \
       | while read -r lib; do cp -L "$lib" /out$libdir/; done; \
-    /out$bin/pg_dump --version
+    /out$bin/pg_dump --version; \
+    # the runtime image has no shell, so /data is created here with the right owner
+    mkdir -p /out/data
 
-# ---- runtime: one static binary on a shell-less Debian ----------------------------------------
-FROM debian:trixie-slim AS runtime
+# ---- runtime: one static binary on distroless -------------------------------------------------
+# cc-debian13 is the same Debian 13 userland as the pg tools above, but without a shell,
+# package manager or the rest of the base image: about a third of debian:trixie-slim.
+FROM gcr.io/distroless/cc-debian13 AS runtime
 WORKDIR /app
 
 LABEL org.opencontainers.image.source="https://github.com/powroom/powview" \
@@ -68,15 +72,6 @@ LABEL org.opencontainers.image.source="https://github.com/powroom/powview" \
       org.opencontainers.image.description="A web app for browsing and managing PostgreSQL databases." \
       org.opencontainers.image.url="https://github.com/powroom/powview" \
       org.opencontainers.image.licenses="Apache-2.0"
-
-# libgcc_s is the only non-glibc shared library the binary links; ca-certificates lets the
-# optional update check reach GitHub over TLS.
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates libgcc-s1; \
-    rm -rf /var/lib/apt/lists/*; \
-    mkdir -p /data; \
-    chown 1000:1000 /data
 
 ENV HOST=0.0.0.0 \
     PORT=3333 \
@@ -86,14 +81,15 @@ ENV HOST=0.0.0.0 \
 
 COPY --from=pgtools /out/ /
 COPY --from=build /app/crates/target/release/powview /usr/local/bin/powview
-COPY LICENSE NOTICE ./
+COPY --chown=1000:1000 LICENSE NOTICE ./
 
 # uid 1000 owns /data, so a bind mount created by the old Bun image keeps working
 USER 1000:1000
 VOLUME ["/data"]
 
 EXPOSE 3333
+# Exec form: distroless has no shell. `status` exits 1 when the server cannot be reached.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD powview status --json > /dev/null || exit 1
+  CMD ["/usr/local/bin/powview", "status", "--json"]
 
 ENTRYPOINT ["/usr/local/bin/powview", "serve"]

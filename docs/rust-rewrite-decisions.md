@@ -291,8 +291,10 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 
 - Docker: the image is built from `crates/` in a `rust:1.100-slim` stage (one per target
   architecture), embedding the `dist/spa` built by the Bun client stage. The runtime is
-  `debian:trixie-slim` with `ca-certificates`, `libgcc-s1`, the PostgreSQL 18 client tools and
-  one 19.8 MB binary. `CARGO_BUILD_JOBS=2` is baked into the build stage so an arm64 build under
+  `gcr.io/distroless/cc-debian13` (same Debian 13 userland as the PostgreSQL 18 tools, no shell
+  or package manager) with one 19.8 MB binary. The first Debian-slim runtime was 183 MB; the
+  distroless one is 91.6 MB, below the 157 MB published Bun image. The healthcheck uses the
+  exec form because distroless has no shell. `CARGO_BUILD_JOBS=2` is baked into the build stage so an arm64 build under
   emulation or a small CI runner does not start one rustc per reported CPU. The healthcheck runs
   `powview status --json` (the binary's own CLI), not a JavaScript one-liner.
 - npm: the package is a launcher only (46,365 bytes, 6 files). It resolves `POWVIEW_BINARY`, then

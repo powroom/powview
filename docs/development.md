@@ -94,7 +94,7 @@ The `Dockerfile` has four stages:
 1. **Client** (`oven/bun:1.4.4-slim`, on `$BUILDPLATFORM`): installs dependencies with `bun install --frozen-lockfile` and runs `bun run build:client`. Its output is plain files, identical for every CPU.
 2. **Rust build** (`rust:1.100-slim`, one run per target architecture): copies `crates/` and the client build, then runs `cargo build --release --locked -p powview-server`. The `ring`/`rustls` C code is the only reason the stage needs `gcc`.
 3. **PostgreSQL client** (`debian:trixie-slim`): installs `postgresql-client-18` from the PostgreSQL repository, and checks the signing key by its fingerprint. Only `pg_dump`, `pg_restore`, and `psql`, with the libraries they need, are copied into the runtime image.
-4. **Runtime** (`debian:trixie-slim`): one binary at `/usr/local/bin/powview`, no JavaScript runtime. It runs as `1000:1000`, has a `/data` volume, and a healthcheck that runs `powview status --json` every 30 seconds.
+4. **Runtime** (`gcr.io/distroless/cc-debian13`): one binary at `/usr/local/bin/powview`, no JavaScript runtime, no shell and no package manager. The distroless Debian 13 userland matches the PostgreSQL 18 tools built in stage 3 and keeps the image at 91.6 MB (the `debian:trixie-slim` version was 183 MB). It runs as `1000:1000`, has a `/data` volume, and an exec-form healthcheck that runs `powview status --json` every 30 seconds.
 
 Defaults set in the image: `HOST=0.0.0.0`, `PORT=3333`, `POWVIEW_DATA_DIR=/data`, `POWVIEW_INSTALL=docker`, and `POWVIEW_PG_DUMP=/usr/lib/postgresql/18/bin/pg_dump`. The entrypoint is `powview serve`; `docker exec powview powview conn list` uses the same binary as the CLI.
 
