@@ -21,7 +21,7 @@ http-body-util.workspace = true
 # `Content-Length: 0` to a 304, which the reference does not send.
 http-body = "1.1.0"
 powview-core = { path = "../powview-core" }
-rust-embed.workspace = true
+rust-embed = { workspace = true, features = ["interpolate-folder-path"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

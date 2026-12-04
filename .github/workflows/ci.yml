@@ -30,6 +30,8 @@ jobs:
       - run: bun run lint
       - run: bun fmt --check
       - run: bun test
+      - name: Build the plain Vite client for the Rust server
+        run: bun run build:client
       - name: Build the app and the npm package
         run: bun run build:npm
       - name: Show what the npm package would contain

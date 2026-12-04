@@ -8,7 +8,7 @@ Principles
 - The UI needs a login. First start: create the admin account (or seed it from env).
 - AI agents never see database passwords. They name a connection; pow/view runs the query.
 - AI access is limited by default: every connection starts as **read-only for AI**.
-- One core, three doors: REST API (`/api/v1`), MCP (`/mcp`), CLI (`powview`, talks to the REST API). The browser UI uses server functions (`src/api/*.functions.ts`), not REST. Both call the same `src/server/*.server.ts` code.
+- One core, three doors: REST API (`/api/v1`), MCP (`/mcp`), CLI (`powview`, talks to the REST API). The browser UI uses the same-origin REST routes under `/api` through `src/api/client.ts` and the thin wrappers in `src/api/*.functions.ts`. All of them call the same `src/server/*.server.ts` code.
 - Everything also works with zero config in Docker.
 
 ## 1. Data directory (`POWVIEW_DATA_DIR`, default `./.data`, `/data` in Docker)
@@ -239,7 +239,7 @@ Every POST, PUT, PATCH or DELETE with an `Origin` header must name the same host
 - `GET  /api/auth/state` → `AuthState` (the CLI uses it to find the server)
 - `POST /api/auth/reset-password` `{ password }` (local key only) → `{ ok: true }`
 
-Sign-in, first-time setup, sign-out and password change are not REST. The browser calls the server functions in `src/api/session.functions.ts` (`authStateFn`, `signInFn`, `completeSetupFn`) and `src/api/account.functions.ts` (`signOutFn`, `changePasswordFn`). They call the same `auth.server.ts` functions and set the same session cookie. The cookie is `HttpOnly; SameSite=Lax; Path=/; Max-Age=<session length in seconds>`, with `Secure` when the request is https (or `POWVIEW_SECURE_COOKIES` says so). Sign-out sends `Max-Age=0`.
+Sign-in, first-time setup, sign-out and password change are the browser's `/api/session/*` routes (`GET /api/session`, `POST /api/session/login`, `POST /api/session/setup`, `POST /api/session/logout`, `POST /api/session/password`), wrapped by `src/api/session.functions.ts` and `src/api/account.functions.ts` and implemented by the same `auth.server.ts` functions in the reference server and by `routes/session.rs` in the Rust port. They set the same session cookie. The cookie is `HttpOnly; SameSite=Lax; Path=/; Max-Age=<session length in seconds>`, with `Secure` when the request is https (or `POWVIEW_SECURE_COOKIES` says so). Sign-out sends `Max-Age=0`.
 
 ### `/api/v1/*` (file `src/routes/api/v1/$.ts`, splat route with a small internal router)
 
@@ -256,7 +256,7 @@ Sign-in, first-time setup, sign-out and password change are not REST. The browse
 - `GET    /api/v1/tokens` · `POST /api/v1/tokens` `{ name, scope?, connections?, expiresInDays? }` → `{ token, info }` · `DELETE /api/v1/tokens/:id`
   - `expiresInDays`: integer 1..3650, or `null` for a token that never expires. Omitted = 90. Expired tokens get 401 and stay listed until revoked.
 - `GET    /api/v1/audit?limit=100` → `AuditEntry[]` (`limit` from 1 to 1000; other values get 400 `invalid_request`)
-- The browser's AI access page uses the server functions `listTokensFn`, `createTokenFn`, `revokeTokenFn` (`src/api/tokens.functions.ts`) and `listAuditFn` (`src/api/activity.functions.ts`), which call the same `auth.server.ts` and `audit.server.ts` functions as these routes.
+- The browser's AI access page uses `GET/POST /api/tokens` and `DELETE /api/tokens/:id` (`src/api/tokens.functions.ts`) and `GET /api/audit?limit=` (`src/api/activity.functions.ts`), which call the same `auth.server.ts` and `audit.server.ts` functions as these routes.
 - Connection management needs `canManageConnections`, tokens and audit need `canManageTokens`.
 - An agent with `admin` scope can manage connections, but cannot set AI access to `write`, raise AI access, or make a read-only connection writable. Those return 403 `agent_loosening`. A connection an agent creates starts with AI access `read` (or `off`), and is read-only only if asked.
 - `connection` / `:id` accepts the id or the exact connection name. A name shared by more than one connection gives 409 `ambiguous_connection`.
@@ -288,11 +288,13 @@ Tools (results: `{ content: [{ type: 'text', text }], isError? }`, text is compa
 - `explain` `{ connection, sql, database?, analyze? }` (analyze runs inside a read-only transaction for read access)
   Tool errors (no access, read-only violation, SQL error) are tool results with `isError: true`, not JSON-RPC errors. Every `run_query` / `explain` is audited with source `mcp`.
 
-### Server functions (UI)
+### Browser routes (UI)
 
-`src/start.ts` adds two global middlewares. `csrfMiddleware` (TanStack's CSRF middleware, applied to server functions only) refuses calls from other origins. `authMiddleware` rejects every server function call without a valid session (when auth is enabled) by throwing `new Error('UNAUTHENTICATED')`. The app then sends the user to `/login?redirect=...`.
+The browser calls the same REST routes the Rust server serves, one per former server function: `/api/connections`, `/api/session/*`, `/api/tokens`, `/api/activity`, `/api/audit`, `/api/databases`, `/api/roles`, `/api/explorer/*`, `/api/grid`, `/api/count`, `/api/apply`, `/api/query`, `/api/explain`, `/api/cancel`, `/api/database-health`, `/api/saved/queries`, `/api/saved/views`, `/api/update-info`. `src/api/client.ts` is the transport; the wrappers in `src/api/*.functions.ts` keep the names and argument shapes the components use.
 
-The only exceptions are the three functions in `src/api/session.functions.ts`: `authStateFn`, `signInFn` and `completeSetupFn`. They are listed in `src/api/public-functions.ts`. TanStack gives function middleware each function's identity (`serverFnMeta`: the variable name and the file), and the middleware exempts a call only when both match a listed entry. A call with no known identity needs a session. `src/api/public-functions.test.ts` fails if `session.functions.ts` exports a function that is not listed, or a listed function is missing. To add a public function, put it in that file and list it, and give it a reason in the review.
+The routes are private: without a valid session they answer 401 `unauthenticated`. The browser transport turns a 401 into the `UNAUTHENTICATED` error the query client watches; signing in keeps the server's own message (a wrong password is also a 401). `GET /api/session`, `POST /api/session/login` and `POST /api/session/setup` are the only public ones.
+
+Mutations carry the rules above: an `Origin` header must name the same host (403 `cross_origin`) and a request with the session cookie must send `Content-Type: application/json` (400 `content_type`).
 
 ## 6. CLI `powview` (`cli/powview.ts`, built to `dist/cli/powview.js`, installed as `/usr/local/bin/powview` in the image)
 

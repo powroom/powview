@@ -5,9 +5,6 @@ export type Theme = 'light' | 'dark' | 'system'
 const KEY = 'dbx-theme'
 const listeners = new Set<() => void>()
 
-/** Inline script for <head>: applies the theme before the first paint. */
-export const themeScript = `(function(){try{var t=localStorage.getItem('${KEY}')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d)}catch(e){}})()`
-
 function read(): Theme {
   try {
     const t = localStorage.getItem(KEY)

@@ -1,10 +1,11 @@
 //! The in-memory static asset table, ported from `src/lib/static-assets.ts`
 //! and the asset parts of `server.ts`.
 //!
-//! `rust-embed` supplies the files (the SPA build output, with an
-//! `index.html` placeholder until the SPA is ported). Precompressed `.br` and
-//! `.gz` siblings are stored next to their original and chosen from
-//! `Accept-Encoding`; `scripts/precompress.ts` writes them in the reference.
+//! `rust-embed` supplies the files: `build.rs` copies the Vite SPA build
+//! (`dist/spa`) into `OUT_DIR/assets` before compilation, or the checked-in
+//! `assets/index.html` placeholder when the client has not been built.
+//! Precompressed `.br` and `.gz` siblings are stored next to their original and
+//! chosen from `Accept-Encoding`; `bun run build` writes them.
 //!
 //! A key is a path relative to the asset root, with forward slashes and no
 //! leading slash. A file named `x.js.br` is a representation of `x.js` only
@@ -178,10 +179,10 @@ impl AssetTable {
     }
 }
 
-/// The directory embedded into the binary. The SPA build copies its client
-/// output here; the checked-in `index.html` is the placeholder for now.
+/// The directory embedded into the binary: the SPA build `build.rs` copied, or
+/// the checked-in placeholder.
 #[derive(RustEmbed)]
-#[folder = "assets"]
+#[folder = "$OUT_DIR/assets"]
 struct EmbeddedAssets;
 
 /// A strong ETag for one body.

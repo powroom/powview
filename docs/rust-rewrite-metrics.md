@@ -702,3 +702,25 @@ invocation (~20 ms floor).
   are closed. Benchmark scripts and raw JSON results were left in `/tmp/p8/`
   (not part of the repo); the data folders, binaries and `p8_` database
   objects were removed.
+
+## Phase 9 (plain Vite React client)
+
+The 62 TanStack server functions in `src/api/*.functions.ts` became plain
+`fetch` calls to the existing Rust REST routes (same export names, same
+argument/result shapes; no new Rust route was needed). The client builds
+with plain Vite into `dist/spa`, which `build.rs` embeds into the binary
+(a fresh checkout without the client build embeds the placeholder, so
+`cargo test` needs no Bun). The TypeScript server keeps its own build
+(`vite.reference.config.ts`) as the behavior oracle.
+
+| Metric | Phase 8 | Phase 9 |
+| --- | --- | --- |
+| Shipped binary | 15,090,872 B (no SPA) | **19,804,600 B** (embeds 5.0 MB `dist/spa` incl. `.br`/`.gz`) |
+| `Cargo.lock` packages | 363 | **368** (+5 host-only: `shellexpand`→`dirs` chain via `rust-embed`'s `interpolate-folder-path`; nothing new links into the binary) |
+| `bun test` | — | **1610 passed, 0 failed** |
+| `cargo test --workspace` | 752 passed | **752 passed, 0 failed, 18 ignored** |
+
+End-to-end proof: Playwright (Chromium) login → create connection →
+connections/databases/grid/SQL/jobs against the release binary, 0 API
+failures and 0 console errors; a 64-call curl smoke over all 62
+functions; served `index.html` md5-identical to `dist/spa`.

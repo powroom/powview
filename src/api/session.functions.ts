@@ -1,46 +1,17 @@
-import { createServerFn } from '@tanstack/react-start'
 import type { AuthState } from '@/lib/types'
-import { authValidators } from './validators'
+import { apiGet, apiSend, type FnArgs } from './client'
 
 /**
- * The only server functions that run without a session. They are listed in
- * src/api/public-functions.ts, and that list must match this file (see public-functions.test.ts).
- * Do not add a function here unless it has to work before sign-in.
+ * The sign-in state and the two calls that work before sign-in. The server's session gate exempts
+ * exactly `/api/session` (GET), `/api/session/login` and `/api/session/setup`; every other route
+ * needs a session. Do not add a function here unless it has to work before sign-in.
  */
 
-export const authStateFn = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthState> => {
-  const { getRequest } = await import('@tanstack/react-start/server')
-  const { SESSION_COOKIE, authState } = await import('@/server/auth.server')
-  const { readCookie } = await import('@/server/http/util.server')
-  const { withClientErrors } = await import('@/lib/redact')
-  return withClientErrors(() => authState(readCookie(getRequest(), SESSION_COOKIE)), 'Could not load sign-in state.')
-})
+export const authStateFn = (): Promise<AuthState> => apiGet('/api/session')
 
-export const signInFn = createServerFn({ method: 'POST' })
-  .validator(authValidators().credentials)
-  .handler(async ({ data }): Promise<{ ok: true }> => {
-    const { getRequest, setResponseHeader } = await import('@tanstack/react-start/server')
-    const { signIn } = await import('@/server/auth.server')
-    const { clientIp, sessionCookieHeader } = await import('@/server/http/util.server')
-    const { withClientErrors } = await import('@/lib/redact')
-    const request = getRequest()
-    const session = await withClientErrors(
-      async () => signIn(data.username.trim(), data.password, await clientIp(request)),
-      'Sign-in failed.',
-    )
-    setResponseHeader('Set-Cookie', sessionCookieHeader(request, session.token, session.maxAgeSec))
-    return { ok: true }
-  })
+export const signInFn = ({ data }: FnArgs<{ username: string; password: string }>): Promise<{ ok: true }> =>
+  // A wrong password is a 401 too, so keep the server's message instead of the session sentinel.
+  apiSend('POST', '/api/session/login', data, { keepAuthMessage: true })
 
-export const completeSetupFn = createServerFn({ method: 'POST' })
-  .validator(authValidators().credentials)
-  .handler(async ({ data }): Promise<{ ok: true }> => {
-    const { getRequest, setResponseHeader } = await import('@tanstack/react-start/server')
-    const { setUpFirstAdmin } = await import('@/server/auth.server')
-    const { sessionCookieHeader } = await import('@/server/http/util.server')
-    const { withClientErrors } = await import('@/lib/redact')
-    const request = getRequest()
-    const session = await withClientErrors(() => setUpFirstAdmin(data.username.trim(), data.password), 'Setup failed.')
-    setResponseHeader('Set-Cookie', sessionCookieHeader(request, session.token, session.maxAgeSec))
-    return { ok: true }
-  })
+export const completeSetupFn = ({ data }: FnArgs<{ username: string; password: string }>): Promise<{ ok: true }> =>
+  apiSend('POST', '/api/session/setup', data)

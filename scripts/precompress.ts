@@ -1,7 +1,8 @@
 /**
- * Writes .br and .gz copies next to the compressible files in dist/client, so server.ts can
- * serve them without compressing on every request. A copy is kept only when it is smaller than
- * the original. Run by `bun run build` right after vite build.
+ * Writes .br and .gz copies next to the compressible files in a build output directory, so the
+ * server can serve them without compressing on every request. A copy is kept only when it is
+ * smaller than the original. Run by `bun run build` / `bun run build:client` right after vite
+ * build; the directory defaults to dist/client and can be given as the first argument.
  */
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { constants, brotliCompressSync } from 'node:zlib'
 import { shouldPrecompress } from '../src/lib/compression'
 
-const clientDir = fileURLToPath(new URL('../dist/client', import.meta.url))
+const clientDir = fileURLToPath(new URL(`../${process.argv[2] ?? 'dist/client'}`, import.meta.url))
 
 async function* walk(dir: string): AsyncGenerator<string> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {

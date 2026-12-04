@@ -5,6 +5,7 @@
     "jsx": "react-jsx",
     "module": "ESNext",
     "paths": {
+      "#routeTree": ["./src/routeTree.gen.ts"],
       "#/*": ["./src/*"],
       "@/*": ["./src/*"]
     },

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
-import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
@@ -9,46 +10,53 @@ import tailwindcss from '@tailwindcss/vite'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 /**
- * ssh2 tries two optional native addons (inside try/catch) and falls back to pure JavaScript.
- * The addons crash Bun, so they are removed on install; here every require of them becomes a
- * module that throws, which sends ssh2 down its JavaScript path.
+ * The client's route tree leaves out the reference server's own HTTP routes (src/routes/api and
+ * src/routes/mcp.ts), which belong to the TypeScript server when it is built with
+ * vite.reference.config.ts. Type checking still resolves `#routeTree` to the full tree in
+ * src/routeTree.gen.ts (tsconfig paths), so those files keep their typed paths.
  */
-function noNativeAddons(): Plugin {
-  const stub = '\0powview-no-native-addon'
+function clientRouteTree(): Plugin {
+  const tree = fileURLToPath(new URL('./routeTree.client.gen.ts', import.meta.url))
   return {
-    name: 'powview-no-native-addons',
+    name: 'powview-client-route-tree',
     enforce: 'pre',
     resolveId(id) {
-      if (id === 'cpu-features' || id.endsWith('.node')) return stub
-      return null
-    },
-    load(id) {
-      if (id === stub) return "throw new Error('Native addons are not used in pow/view.')"
-      return null
+      return id === '#routeTree' ? tree : null
     },
   }
 }
 
-export default defineConfig(({ command }) => ({
-  server: { port: 3333 },
+export default defineConfig({
+  // UI development: run the Rust server on its default port, then `bun run dev` here; same-origin
+  // /api calls are proxied to it, so sign-in cookies work exactly like the served build.
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: process.env.POWVIEW_DEV_API ?? 'http://127.0.0.1:3333',
+        changeOrigin: true,
+      },
+    },
+  },
   resolve: { tsconfigPaths: true },
-  // The optimizer does not run the plugin above, and it crawls the server code too. Keep cpu-features
-  // out of it: its native build is deleted on install, so bundling it fails on a cold cache.
-  optimizeDeps: { exclude: ['cpu-features'] },
-  // Bundle every dependency into the server build, so the Docker image needs no node_modules.
-  // Dev keeps dependencies external: CommonJS packages such as react cannot run inside the dev SSR module runner.
-  ssr: command === 'build' ? { noExternal: true } : {},
   define: { __POWVIEW_VERSION__: JSON.stringify(version) },
-  // Vite leaves the server build unminified by default; minify it too, it ships in the image and the npm package.
-  build: { minify: true },
+  // The Rust server embeds the SPA from dist/spa (build.rs); dist/client stays the reference
+  // server's own client output, so both builds can exist side by side.
+  build: { outDir: 'dist/spa', emptyOutDir: true, minify: true },
   plugins: [
-    noNativeAddons(),
+    clientRouteTree(),
+    tanstackRouter({
+      target: 'react',
+      autoCodeSplitting: true,
+      routesDirectory: './src/routes',
+      generatedRouteTree: './routeTree.client.gen.ts',
+      routeFileIgnorePattern: '^(api|mcp\\.tsx?)$',
+    }),
     tailwindcss(),
-    tanstackStart(),
     viteReact(),
     // a component the compiler bails out of would ship unmemoized, so it fails the build instead
     babel({
       presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })],
     }),
   ],
-}))
+})

@@ -1,39 +1,41 @@
-import { createServerFn } from '@tanstack/react-start'
-import type { SavedView } from '@/lib/types'
-import { savedViewValidators } from './validators'
+import type { SavedView, SavedViewState } from '@/lib/types'
+import { apiGet, apiSend, pathSegment, type FnArgs } from './client'
 
-export const listSavedViewsFn = createServerFn({ method: 'GET' })
-  .validator(savedViewValidators().listSavedViews)
-  .handler(async ({ data }): Promise<SavedView[]> => {
-    const { listSavedViews } = await import('@/server/saved-views.server')
-    return listSavedViews(data)
+export interface SavedViewTarget {
+  connectionId: string
+  database: string
+  schema: string
+  table: string
+}
+
+export interface CreateSavedViewInput extends SavedViewTarget {
+  name: string
+  state: SavedViewState
+}
+
+export interface SavedViewPatch {
+  name?: string
+  state?: SavedViewState
+}
+
+export const listSavedViewsFn = ({ data }: FnArgs<SavedViewTarget>): Promise<SavedView[]> =>
+  apiGet('/api/saved/views', {
+    connectionId: data.connectionId,
+    database: data.database,
+    schema: data.schema,
+    table: data.table,
   })
 
-export const listSavedViewsForDatabaseFn = createServerFn({ method: 'GET' })
-  .validator(savedViewValidators().listSavedViewsForDatabase)
-  .handler(async ({ data }): Promise<SavedView[]> => {
-    const { listSavedViewsForDatabase } = await import('@/server/saved-views.server')
-    return listSavedViewsForDatabase(data)
-  })
+export const listSavedViewsForDatabaseFn = ({
+  data,
+}: FnArgs<{ connectionId: string; database: string }>): Promise<SavedView[]> =>
+  apiGet('/api/saved/views/for-database', { connectionId: data.connectionId, database: data.database })
 
-export const createSavedViewFn = createServerFn({ method: 'POST' })
-  .validator(savedViewValidators().createSavedView)
-  .handler(async ({ data }): Promise<SavedView> => {
-    const { createSavedView } = await import('@/server/saved-views.server')
-    return createSavedView(data)
-  })
+export const createSavedViewFn = ({ data }: FnArgs<CreateSavedViewInput>): Promise<SavedView> =>
+  apiSend('POST', '/api/saved/views', data)
 
-export const updateSavedViewFn = createServerFn({ method: 'POST' })
-  .validator(savedViewValidators().updateSavedView)
-  .handler(async ({ data }): Promise<SavedView> => {
-    const { updateSavedView } = await import('@/server/saved-views.server')
-    return updateSavedView(data.id, data.patch)
-  })
+export const updateSavedViewFn = ({ data }: FnArgs<{ id: string; patch: SavedViewPatch }>): Promise<SavedView> =>
+  apiSend('PUT', `/api/saved/views/${pathSegment(data.id)}`, { patch: data.patch })
 
-export const deleteSavedViewFn = createServerFn({ method: 'POST' })
-  .validator(savedViewValidators().deleteSavedView)
-  .handler(async ({ data }) => {
-    const { deleteSavedView } = await import('@/server/saved-views.server')
-    await deleteSavedView(data.id)
-    return { ok: true }
-  })
+export const deleteSavedViewFn = ({ data }: FnArgs<{ id: string }>): Promise<{ ok: true }> =>
+  apiSend('DELETE', `/api/saved/views/${pathSegment(data.id)}`)

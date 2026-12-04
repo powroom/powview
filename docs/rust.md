@@ -7,9 +7,10 @@ parity notes live in [rust-rewrite-decisions.md](rust-rewrite-decisions.md),
 sizes and timings in [rust-rewrite-metrics.md](rust-rewrite-metrics.md), and
 the early compatibility probes in [rust-spikes.md](rust-spikes.md).
 
-The frontend SPA is not wired to the Rust server yet: the product decision
-(Rust RPC-compat shim vs frontend refactor to REST vs headless) is still
-open. Everything below covers the server and CLI.
+The frontend is a plain Vite + React single-page app, served by the Rust
+binary; see [The web client](#the-web-client) for the build-then-serve steps.
+The TypeScript server and the REST routes it keeps are still buildable as the
+behavior oracle (`bun run build:reference`).
 
 ## Prerequisites
 
@@ -37,8 +38,39 @@ The server is HTTP-only, like the reference: put it behind a TLS
 reverse proxy for HTTPS. To create the first admin, set
 `POWVIEW_ADMIN_PASSWORD` (and optionally `POWVIEW_ADMIN_USER`, default
 `admin`) at start; resetting later works via
-`powview admin reset-password`. The `/` route serves a placeholder page
-until the frontend is wired up (see the note at the top).
+`powview admin reset-password`. The `/` route serves the embedded web
+client (see below).
+
+## The web client
+
+The client is a plain Vite + React SPA: `index.html` and `src/main.tsx` are
+the entry, `src/router.tsx` creates the client-only TanStack Router, and
+`src/api/client.ts` is the transport (same-origin `fetch` to the REST routes
+under `/api`). `vite.config.ts` generates `routeTree.client.gen.ts` and
+leaves out the reference server's own routes (`src/routes/api`, `mcp.ts`).
+
+The binary embeds the built client at compile time. `crates/powview-server/build.rs`
+copies `dist/spa` into rust-embed's output directory; a checkout that has
+not built the client yet embeds the checked-in `crates/powview-server/assets/index.html`
+placeholder instead, so plain `cargo build` and `cargo test` still work.
+
+```bash
+bun install
+bun run build:client              # vite build -> dist/spa, .br/.gz copies, dist/cli
+cd crates
+cargo build --release -p powview-server
+POWVIEW_DATA_DIR=~/.local/share/powview PORT=3333 ./target/release/powview serve
+```
+
+Open <http://127.0.0.1:3333>. After a client change, build it again and
+rebuild the binary (`bun run build:client && cargo build --release -p powview-server`);
+the build script tracks `dist/spa`, including the hashed asset names.
+
+Serving rules: a built asset is served from the embedded table (with its
+`.br`/`.gz` copy when the browser accepts one); a known SPA route
+(`/`, `/login`, `/setup`, `/c/...`) gets `index.html` with 200; another page
+path gets the same document with 404; an unknown `/api/*` or `/mcp` path gets
+the JSON `not_found` body.
 
 ## Use the CLI
 

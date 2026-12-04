@@ -1,4 +1,4 @@
-import { HeadContent, Scripts, createRootRouteWithContext, Link, redirect } from '@tanstack/react-router'
+import { HeadContent, Outlet, createRootRouteWithContext, Link, redirect } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { DatabaseZapIcon } from 'lucide-react'
@@ -11,7 +11,6 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useEffect } from 'react'
-import { themeScript } from '@/lib/theme'
 import appCss from '../styles.css?url'
 import interWoff2 from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
@@ -48,20 +47,22 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { name: 'description', content: 'A simple, modern PostgreSQL explorer' },
     ],
     links: [
+      // The TypeScript reference build renders the document through this head; the SPA also links
+      // its Vite-built stylesheet from index.html, and React keeps both tags on the same file.
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', href: favicon },
       // Fetch the UI font together with the HTML so text never reflows when it swaps in.
       // (Dev serves fonts lazily from node_modules, where a preload only produces warnings.)
       ...(import.meta.env.PROD
         ? [{ rel: 'preload', href: interWoff2, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' as const }]
         : []),
-      { rel: 'stylesheet', href: appCss },
-      { rel: 'icon', href: favicon },
     ],
   }),
-  shellComponent: RootDocument,
+  component: RootDocument,
   notFoundComponent: NotFound,
 })
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootDocument() {
   const { data: auth } = useQuery(authStateQuery())
   const aiAvailable = Boolean(auth && (auth.authenticated || !auth.authEnabled))
 
@@ -72,27 +73,21 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <HeadContent />
-      </head>
-      <body className="relative">
-        <TooltipProvider delay={400}>
-          <ToastProvider position="bottom-right">
-            <AnchoredToastProvider>
-              <div className="isolate relative flex h-svh flex-col">
-                {children}
-                {aiAvailable && <AiAccessDialog />}
-                <JobsIndicator />
-                <JobsDialog />
-              </div>
-            </AnchoredToastProvider>
-          </ToastProvider>
-        </TooltipProvider>
-        <Scripts />
-      </body>
-    </html>
+    <>
+      <HeadContent />
+      <TooltipProvider delay={400}>
+        <ToastProvider position="bottom-right">
+          <AnchoredToastProvider>
+            <div className="isolate relative flex h-svh flex-col">
+              <Outlet />
+              {aiAvailable && <AiAccessDialog />}
+              <JobsIndicator />
+              <JobsDialog />
+            </div>
+          </AnchoredToastProvider>
+        </ToastProvider>
+      </TooltipProvider>
+    </>
   )
 }
 

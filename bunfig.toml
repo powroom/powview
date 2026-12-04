@@ -8,6 +8,7 @@ arrowParens = "always"
 ignorePatterns = [
   "src/components/ui/**",
   "src/routeTree.gen.ts",
+  "routeTree.client.gen.ts",
   "src/lib/__fixtures__/**",
   "dist/**",
   "npm-package/**",

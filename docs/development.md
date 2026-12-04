@@ -13,8 +13,13 @@ For contributors: how to run pow/view from source, build and release it, check t
 
 ```bash
 bun install
-bun run dev          # http://localhost:3333
+# terminal 1: the Rust server on its default port (build it first, see rust.md)
+cd crates && cargo run -p powview-server -- serve
+# terminal 2: the client with hot reload; /api is proxied to the server above
+bun run dev          # http://localhost:5173
 ```
+
+The dev proxy target defaults to `http://127.0.0.1:3333` (`POWVIEW_DEV_API` overrides it).
 
 The first time you open it, create an admin account. See [Login and admin account](configuration.md#login-and-admin-account).
 
@@ -31,7 +36,7 @@ Run it inside a WSL 2 distribution instead:
 
 - Install Bun in the distribution, then run `bun install` and `bun run dev` in a terminal there. See [bun.sh](https://bun.sh) for the install command.
 - Make sure PostgreSQL from the Windows side accepts connections from WSL, or run the demo database inside WSL.
-- Open http://localhost:3333 in your Windows browser. WSL forwards localhost to Windows, so the address works there too.
+- Open http://localhost:5173 in your Windows browser. WSL forwards localhost to Windows, so the address works there too.
 
 ## Demo database
 
@@ -75,14 +80,15 @@ bun run build
 bun run start        # http://127.0.0.1:3333
 ```
 
-- `bun run build` runs the Vite build, compresses the assets (`scripts/precompress.ts`), and builds the CLI to `dist/cli/powview.js`.
+- `bun run build` builds the TypeScript reference server (`server.ts` + the REST routes in `src/routes/api`) with `vite.reference.config.ts`, compresses the assets (`scripts/precompress.ts`), and builds the CLI to `dist/cli/powview.js`. `bun run start` needs that build.
+- `bun run build:client` builds the plain Vite SPA into `dist/spa` for the Rust server (no TanStack Start); see [rust.md](rust.md#the-web-client).
 - `bun run start` runs `server.ts`. It listens on `HOST` (default `127.0.0.1`) and `PORT` (default `3333`). All variables are in [Configuration](configuration.md#environment-variables).
 
 ## Docker image
 
 The `Dockerfile` has three stages:
 
-1. **Build** (`oven/bun:1.4.4-slim`): installs dependencies with `bun install --frozen-lockfile`, then builds the client, the server, and the CLI. The server bundles all its dependencies (`ssr.noExternal` in `vite.config.ts`), so the runtime image needs no `node_modules`. This stage runs on the build machine's CPU, even for arm64 images, because its output is the same for every CPU.
+1. **Build** (`oven/bun:1.4.4-slim`): installs dependencies with `bun install --frozen-lockfile`, then builds the client, the server, and the CLI. The server bundles all its dependencies (`ssr.noExternal` in `vite.reference.config.ts`), so the runtime image needs no `node_modules`. This stage runs on the build machine's CPU, even for arm64 images, because its output is the same for every CPU.
 2. **PostgreSQL client** (`debian:trixie-slim`): installs `postgresql-client-18` from the PostgreSQL repository, and checks the signing key by its fingerprint. Only `pg_dump`, `pg_restore`, and `psql`, with the libraries they need, are copied into the runtime image.
 3. **Runtime** (`oven/bun:1.4.4-distroless`): no shell and no package manager. It runs as `1000:1000`, has a `/data` volume, and has a healthcheck that requests `/` every 30 seconds.
 
@@ -187,7 +193,7 @@ Guardrails:
 
 ```
 src/
-  api/              server functions (createServerFn) called from the UI
+  api/              the browser transport (client.ts) and one thin wrapper per REST route
   server/           server-only code: connection pool, catalog, data, SQL execution, export,
                     import, dump, restore, auth, access rules, audit log, SSH tunnels
     http/           REST handlers (/api/v1), MCP, and the auth endpoints
@@ -202,7 +208,7 @@ src/
   hooks/            React hooks (for example use-hotkey for shortcuts)
   lib/              shared types, SQL helpers, React Query queries, small stores, export, dialog logic
   routes/           file-based routing with TanStack Router (including /mcp and /api/*)
-  start.ts          server middleware: same-origin checks and the sign-in gate for server functions
+  start.ts          the reference server config (client rendering); the browser app has its own entry in main.tsx
 cli/                powview CLI (powview.ts), built to dist/cli/powview.js
 demo/               docker compose file and sample data (init/01-03 SQL)
 npm/                npm launcher (bin and lib) and its tests
