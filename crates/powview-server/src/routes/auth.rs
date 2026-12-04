@@ -35,7 +35,8 @@ pub(crate) struct PasswordReset {
 /// The success body shared by the auth routes.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct OkResponse {
-    ok: bool,
+    /// Always `true`.
+    pub(crate) ok: bool,
 }
 
 /// One `/api/auth/*` request. The splat route reaches this for every name; an

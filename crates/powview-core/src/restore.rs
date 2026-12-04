@@ -948,6 +948,11 @@ where
         .await
         .map_err(|error| UploadError::Io { error })?;
     let mut decoder = GzipDecoder::new(BufReader::new(metered));
+    // A gzip file is a series of members (RFC 1952 §2.2): `pg_dump` writes
+    // one, but `gzip` concatenates, and the reference's `createGunzip()`
+    // decodes them all. The decoder stops after the first member unless told
+    // otherwise, which would silently drop every later member's SQL.
+    decoder.multiple_members(true);
     let mut filter = drop_timeout.then(TimeoutFilter::new);
     let mut checked = false;
     let mut chunk = vec![0_u8; 64 * 1024];
@@ -2331,6 +2336,38 @@ mod tests {
         assert_eq!(
             error.message(),
             "The compressed file is damaged or incomplete."
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn receive_upload_decompresses_every_gzip_member() {
+        // `gzip file1 file2 >> dump.sql.gz` concatenates members; the
+        // reference's `createGunzip()` decodes them all, and so must we.
+        let dir = scratch("multi-gzip");
+        let first = gzip_bytes(b"SELECT 1;\n");
+        let second = gzip_bytes(b"SELECT 2;\n");
+        let mut archive = first.clone();
+        archive.extend_from_slice(&second);
+        assert_eq!(&archive[..2], &[0x1f, 0x8b]);
+        assert_eq!(&archive[first.len()..first.len() + 2], &[0x1f, 0x8b]);
+        let file = dir.join("dump.sql");
+        let mut body: &[u8] = &archive;
+        let bytes = receive_upload(
+            &mut body,
+            &file,
+            RestoreFormat::SqlGz,
+            2048.0,
+            false,
+            &CancelFlag::new(),
+        )
+        .await
+        .expect("received");
+        assert_eq!(bytes, archive.len() as u64, "every member's bytes counted");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("file"),
+            "SELECT 1;\nSELECT 2;\n",
+            "no member's SQL is dropped"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

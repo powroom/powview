@@ -445,7 +445,11 @@ fn split_connection_seed(entry: &str) -> Option<(String, &str)> {
 /// unsigned, as in ECMAScript. The radix loop accumulates in `f64`; for absurd
 /// inputs it saturates to infinity, which every caller treats as "use the
 /// default" or "too large".
-fn js_number(value: &str) -> f64 {
+///
+/// Public since Phase 5D-2 (visibility only): the restore upload's
+/// `Content-Length` check is `Number(header)` in the reference and reuses this
+/// exact parse.
+pub fn js_number(value: &str) -> f64 {
     let text = javascript_trim(value);
     if text.is_empty() {
         return 0.0;

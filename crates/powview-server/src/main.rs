@@ -77,6 +77,7 @@ async fn main() -> ExitCode {
 async fn run(args: ServeArgs) -> Result<(), RunError> {
     let config = ServerConfig::from_env(args.host.as_deref(), args.port)?;
     let state = ApiState::new(config.clone()).await?;
+    let jobs = state.jobs().clone();
     let router = powview_server::build_router(state.clone());
     let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     let address = listener.local_addr()?;
@@ -85,7 +86,7 @@ async fn run(args: ServeArgs) -> Result<(), RunError> {
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal(state.shutdown().clone()))
+    .with_graceful_shutdown(shutdown_signal(state.shutdown().clone(), jobs))
     .await?;
     // `server.ts` forces the process out 250 ms after a stop signal, so child
     // processes cannot keep the loop alive. The timer below does the forcing;
@@ -145,10 +146,20 @@ fn init_tracing() {
 ///
 /// The reference runs the jobs stop hook, stops accepting connections, and
 /// forces an exit 250 ms later in case a child process keeps the loop alive.
-/// The hook registry and the timer are ported here.
-async fn shutdown_signal(shutdown: powview_server::ShutdownRegistry) {
+/// The hook registry and the timer are ported here. The state's job store is
+/// stopped the same way `stop_jobs()` stops the process-wide one: running
+/// jobs become `interrupted` with the reference's message, their children are
+/// killed, and `stop().await` waits for the runners to settle before the
+/// graceful shutdown drains the requests.
+async fn shutdown_signal(
+    shutdown: powview_server::ShutdownRegistry,
+    jobs: powview_core::jobs::JobStore,
+) {
     wait_for_signal().await;
     tracing::info!("shutdown signal received");
+    powview_core::jobs::stop_jobs();
+    jobs.stop_sync();
+    jobs.stop().await;
     shutdown.run();
     tokio::spawn(async {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;

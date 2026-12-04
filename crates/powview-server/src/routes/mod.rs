@@ -42,3 +42,33 @@ pub mod frontend;
 pub mod health;
 pub mod openapi;
 pub mod v1;
+
+// --- Phase 5C-1 ---
+pub mod activity;
+pub mod audit;
+pub mod connections;
+pub mod db_health;
+pub mod session;
+pub mod tokens;
+pub mod update;
+pub(crate) mod zod;
+
+// --- Phase 5C-3 ---
+pub mod apply;
+pub mod data_common;
+pub mod explain;
+pub mod grid;
+pub mod import;
+pub mod query;
+pub mod validate;
+
+// --- Phase 5D-2 ---
+pub mod jobs;
+pub mod transfer;
+
+// --- Phase 5E ---
+pub mod databases;
+pub mod explorer;
+pub mod mcp;
+pub mod roles;
+pub mod saved;

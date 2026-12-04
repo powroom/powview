@@ -1670,14 +1670,21 @@ fn yaml_key_to_string(node: &saphyr::Yaml<'_>) -> Result<String, ConfigError> {
 // Connection URL
 // ---------------------------------------------------------------------------
 
+/// The parts of a `postgres://` URL, as [`parse_connection_url`] returns them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedConnectionUrl {
-    host: String,
-    port: u16,
-    database: String,
-    user: String,
-    password: String,
-    ssl: SslMode,
+pub struct ParsedConnectionUrl {
+    /// The host name, with IPv6 brackets removed.
+    pub host: String,
+    /// The port, defaulting to 5432.
+    pub port: u16,
+    /// The database, defaulting to `postgres`.
+    pub database: String,
+    /// The user, defaulting to `postgres`.
+    pub user: String,
+    /// The password, undecoded when it contains a bare `%`.
+    pub password: String,
+    /// TLS mode from `sslmode`/`ssl`.
+    pub ssl: SslMode,
 }
 
 /// Parse `postgres://user:pass@host:port/db?sslmode=require`.
@@ -1688,7 +1695,7 @@ struct ParsedConnectionUrl {
 /// part goes through the URL parser. This mirrors `parseConnectionUrl` in
 /// `src/lib/connection-url.ts`, including the WHATWG URL quirks (`:80` on an
 /// `http` address counts as the default port and falls back to 5432).
-fn parse_connection_url(value: &str) -> Option<ParsedConnectionUrl> {
+pub fn parse_connection_url(value: &str) -> Option<ParsedConnectionUrl> {
     let trimmed = javascript_trim(value);
     let rest = strip_postgres_scheme(trimmed)?;
 

@@ -1,8 +1,11 @@
 //! Phase 4 B live tests: `pg_dump` into a file, upload, restore, verify.
 //!
-//! They need PostgreSQL 17 and pg 17 client tools. `pg_dump` 16 refuses
-//! servers newer than itself (`aborting because of server version
-//! mismatch`), so the host pg 16 tools cannot drive these tests.
+//! They need PostgreSQL 16 or 17 and pg 17 client tools. `pg_dump` 16
+//! refuses servers newer than itself (`aborting because of server version
+//! mismatch`), so the host pg 16 tools cannot drive these tests. On 16 the
+//! round-trips take the same legacy path the restore route takes (the
+//! `transaction_timeout` line is dropped, custom files go through the
+//! `pg_restore`/psql script pair).
 //!
 //! ```text
 //! docker run -d --name p4b-pg -p 127.0.0.1:55453:5432 \
@@ -27,6 +30,7 @@
 #[allow(dead_code)]
 mod common;
 
+use std::io::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sqlx::postgres::PgPoolOptions;
@@ -37,13 +41,14 @@ use powview_core::dump::{
     DatabaseExportRequest, DumpHooks, ExportContent, ExportFormat, build_dump_plan,
     export_filename, locate_pg_dump, pg_dump_version, run_dump,
 };
+use powview_core::introspect::server_version_num;
 use powview_core::literal::quote_ident;
 use powview_core::pg_target::PgTarget;
 use powview_core::pool::PoolRegistry;
 use powview_core::restore::{
     PgTool, RestoreFormat, RestoreHooks, RestoreParams, RestoreRunPlan, build_restore_plan,
-    pool_predates_transaction_timeout, receive_upload, require_tool, restore_format_mismatch,
-    run_restore, target_predates_transaction_timeout, tidy_log,
+    build_script_restore_plan, pool_predates_transaction_timeout, receive_upload, require_tool,
+    restore_format_mismatch, run_restore, target_predates_transaction_timeout, tidy_log,
 };
 use powview_core::run::CancelFlag;
 use powview_core::store;
@@ -234,6 +239,9 @@ async fn dump_plain_sql_roundtrip_into_a_fresh_database() {
     );
 
     create_database(&pool, &database).await;
+    // The restore route drops the timeout line when the live target predates
+    // PostgreSQL 17; the round-trip mirrors that choice.
+    let legacy = pool_predates_transaction_timeout(&pool).await;
     let upload = dir.join("p4b_plain_upload.sql");
     let mut reader = tokio::fs::File::open(&file).await.expect("dump opens");
     let received = receive_upload(
@@ -241,7 +249,7 @@ async fn dump_plain_sql_roundtrip_into_a_fresh_database() {
         &upload,
         RestoreFormat::Sql,
         2048.0,
-        false,
+        legacy,
         &CancelFlag::new(),
     )
     .await
@@ -308,6 +316,7 @@ async fn dump_gzip_roundtrip_decompresses_on_upload() {
     assert_eq!(&compressed[..2], &[0x1f, 0x8b], "gzip magic");
 
     create_database(&pool, &database).await;
+    let legacy = pool_predates_transaction_timeout(&pool).await;
     let upload = dir.join("p4b_gzip_upload.sql");
     let mut reader = tokio::fs::File::open(&file).await.expect("dump opens");
     let received = receive_upload(
@@ -315,7 +324,7 @@ async fn dump_gzip_roundtrip_decompresses_on_upload() {
         &upload,
         RestoreFormat::SqlGz,
         2048.0,
-        false,
+        legacy,
         &CancelFlag::new(),
     )
     .await
@@ -386,20 +395,33 @@ async fn dump_custom_roundtrip_through_pg_restore() {
     .await
     .expect("uploaded");
 
+    // The route restores a custom file on a pre-17 server through the
+    // pg_restore/psql script pair, whose header filter drops the
+    // transaction_timeout line pg_restore emits; on 17 it runs pg_restore
+    // directly. The round-trip mirrors that choice.
+    let legacy = pool_predates_transaction_timeout(&pool).await;
     let params = restore_params(&database, RestoreFormat::Custom);
-    let restore = build_restore_plan(
-        &tools.pg_restore,
-        &target(&test_url, &database),
-        &params,
-        upload.to_str().expect("utf8"),
-    );
-    assert_eq!(restore.args.last().map(String::as_str), upload.to_str());
-    let outcome = run_restore(
-        &RestoreRunPlan::Single(restore),
-        &mut RestoreHooks::default(),
-    )
-    .await
-    .expect("restored");
+    let plan = if legacy {
+        RestoreRunPlan::Script(build_script_restore_plan(
+            &tools.pg_restore,
+            &tools.psql,
+            &target(&test_url, &database),
+            &params,
+            upload.to_str().expect("utf8"),
+        ))
+    } else {
+        let restore = build_restore_plan(
+            &tools.pg_restore,
+            &target(&test_url, &database),
+            &params,
+            upload.to_str().expect("utf8"),
+        );
+        assert_eq!(restore.args.last().map(String::as_str), upload.to_str());
+        RestoreRunPlan::Single(restore)
+    };
+    let outcome = run_restore(&plan, &mut RestoreHooks::default())
+        .await
+        .expect("restored");
     assert_eq!(outcome.exit_code, 0, "log: {}", outcome.log);
 
     let fresh = pool_for(&test_url, &database).await;
@@ -544,8 +566,10 @@ async fn target_predates_gate_reads_the_live_server() {
         return;
     };
     let Some(test_url) = url() else { return };
-    // The fixture is PostgreSQL 17.12, newer than the 170000 gate.
-    assert!(!pool_predates_transaction_timeout(&pool).await);
+    // The gate follows the live server: 16 predates it, 17 does not.
+    let version = server_version_num(&pool).await.expect("version");
+    let legacy = version < 170_000;
+    assert_eq!(pool_predates_transaction_timeout(&pool).await, legacy);
 
     // The registry form resolves the saved connection first; an unknown
     // connection or database counts as 17 or newer instead of failing.
@@ -573,7 +597,10 @@ async fn target_predates_gate_reads_the_live_server() {
     })
     .expect("connection saved");
     let pools = PoolRegistry::new();
-    assert!(!target_predates_transaction_timeout(&pools, &created.id, "shop").await);
+    assert_eq!(
+        target_predates_transaction_timeout(&pools, &created.id, "shop").await,
+        legacy
+    );
     assert!(!target_predates_transaction_timeout(&pools, "missing-for-sure", "shop").await);
     pools.close_pools(&created.id).await;
     drop(pools);
@@ -605,5 +632,106 @@ async fn target_predates_gate_reads_the_live_server() {
         std::env::remove_var("POWVIEW_DATA_DIR");
         std::env::remove_var("POWVIEW_SECRET");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn dump_multi_member_gzip_restores_every_member() {
+    // Phase 6 verification: a gzip file is a series of members (RFC 1952
+    // §2.2), and the reference's `createGunzip()` decodes them all. Without
+    // `multiple_members` the upload stopped after the first member and the
+    // later members' rows never landed.
+    let Some(pool) = common::pool().await else {
+        return;
+    };
+    let Some(test_url) = url() else { return };
+    let tools = tools().await;
+    let dir = scratch_dir("multigz");
+    let schema = name("rr6");
+    let database = name("db6");
+    seed_orders(&pool, &schema).await;
+
+    // First member: a real pg_dump of the schema.
+    let request = export_request(&schema, ExportFormat::SqlGz);
+    let plan =
+        build_dump_plan(&tools.pg_dump, &target(&test_url, "shop"), &request).expect("a plan");
+    let file = dir.join("p4b_multi.sql.gz");
+    let outcome = run_dump(&plan, &file, &mut DumpHooks::default())
+        .await
+        .expect("dumped");
+    assert_eq!(outcome.exit_code, 0, "log: {}", outcome.log);
+
+    // Second member: one more row, framed by the system gzip exactly like
+    // any tool concatenating dumps would frame it.
+    let extra = dir.join("extra.sql");
+    std::fs::write(
+        &extra,
+        format!(
+            "INSERT INTO {}.{} VALUES (4, 'member-two');\n",
+            quote_ident(&schema),
+            quote_ident("orders")
+        ),
+    )
+    .expect("extra sql");
+    let member = std::process::Command::new("gzip")
+        .arg("-c")
+        .arg(&extra)
+        .output()
+        .expect("gzip runs");
+    assert!(member.status.success());
+    assert_eq!(&member.stdout[..2], &[0x1f, 0x8b], "gzip magic");
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&file)
+        .expect("dump reopens")
+        .write_all(&member.stdout)
+        .expect("member appended");
+    let len = std::fs::metadata(&file).expect("size").len();
+
+    create_database(&pool, &database).await;
+    let legacy = pool_predates_transaction_timeout(&pool).await;
+    let upload = dir.join("p4b_multi_upload.sql");
+    let mut reader = tokio::fs::File::open(&file).await.expect("dump opens");
+    let received = receive_upload(
+        &mut reader,
+        &upload,
+        RestoreFormat::SqlGz,
+        2048.0,
+        legacy,
+        &CancelFlag::new(),
+    )
+    .await
+    .expect("uploaded");
+    assert_eq!(received, len, "both members' bytes counted");
+
+    let params = restore_params(&database, RestoreFormat::SqlGz);
+    let restore = build_restore_plan(
+        &tools.psql,
+        &target(&test_url, &database),
+        &params,
+        upload.to_str().expect("utf8"),
+    );
+    let outcome = run_restore(
+        &RestoreRunPlan::Single(restore),
+        &mut RestoreHooks::default(),
+    )
+    .await
+    .expect("restored");
+    assert_eq!(outcome.exit_code, 0, "log: {}", outcome.log);
+
+    let fresh = pool_for(&test_url, &database).await;
+    assert_eq!(
+        fetch_orders(&fresh, &schema).await,
+        vec![
+            (1, "apples".to_owned()),
+            (2, "café".to_owned()),
+            (3, "😀".to_owned()),
+            (4, "member-two".to_owned())
+        ],
+        "the second member's row lands"
+    );
+    fresh.close().await;
+    drop_database(&pool, &database).await;
+    drop_schema(&pool, &schema).await;
     let _ = std::fs::remove_dir_all(&dir);
 }

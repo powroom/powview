@@ -293,7 +293,7 @@ fn origin_host(origin: &str) -> Option<String> {
 
 /// Decodes one query-string component (`+` is a space); malformed escapes are
 /// kept as typed and invalid UTF-8 becomes U+FFFD, like `URLSearchParams`.
-fn decode_query_component(value: &str) -> String {
+pub(crate) fn decode_query_component(value: &str) -> String {
     let replaced = value.replace('+', " ");
     decode_percent(&replaced, true).unwrap_or(replaced)
 }
@@ -364,6 +364,28 @@ pub fn empty_response(status: axum::http::StatusCode) -> axum::response::Respons
     let mut response = axum::response::Response::new(Body::empty());
     *response.status_mut() = status;
     response
+}
+
+// --- Phase 5D-2 ---
+
+/// Every decoded query-string pair of a URI, in order, like
+/// `new URL(url).searchParams`.
+///
+/// `+` means space and percent escapes are decoded; the pairs keep duplicates
+/// so a caller can apply `URLSearchParams.get` (the first value). An empty
+/// pair contributes nothing.
+pub fn query_pairs(uri: &Uri) -> Vec<(String, String)> {
+    let Some(query) = uri.query() else {
+        return Vec::new();
+    };
+    query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (decode_query_component(key), decode_query_component(value))
+        })
+        .collect()
 }
 
 #[cfg(test)]

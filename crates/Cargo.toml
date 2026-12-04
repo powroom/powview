@@ -90,5 +90,6 @@ rust-embed = "8.14.0"
 
 [profile.release]
 # A single self-contained binary; sizes are tracked in docs/rust-rewrite-metrics.md.
-lto = "thin"
+lto = "fat"
 codegen-units = 1
+strip = "symbols"

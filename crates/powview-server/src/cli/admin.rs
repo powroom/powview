@@ -34,26 +34,25 @@ pub(crate) async fn reset_password(
                 "Pass --password-stdin to read the new password from stdin when there is no terminal.",
             ));
         }
+        // `rpassword` writes the terminating newline to the terminal itself,
+        // after Enter and after Ctrl-C; the reference prints exactly one
+        // newline per prompt, so nothing is added here.
         output.text("New password: ");
         let password = match rpassword::read_password() {
             Ok(password) => password,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
-                output.line("");
                 return Ok(130);
             }
             Err(error) => return Err(Error::Io(error)),
         };
-        output.line("");
         output.text("Repeat password: ");
         let repeat = match rpassword::read_password() {
             Ok(repeat) => repeat,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
-                output.line("");
                 return Ok(130);
             }
             Err(error) => return Err(Error::Io(error)),
         };
-        output.line("");
         if repeat != password {
             return Err(Error::message("The passwords do not match."));
         }

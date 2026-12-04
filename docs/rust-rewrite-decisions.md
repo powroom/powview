@@ -123,11 +123,15 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   reference, does not surface it.
 - `format_limit` prints limits of 1e21 MB and above in full instead of JS's
   `1e+21` notation (absurd input, same meaning).
-- Multi-member gzip archives are not verified live (single-member is; the
-  reference has no such test either).
-- `pg_target` over a real SSH tunnel is not exercised live; the no-SSH path
-  is, and the tunnel path delegates to `TunnelManager::ensure_tunnel`,
-  which the tunnel tests cover.
+- Multi-member gzip archives are verified live (Phase 6): the decoder
+  needed `multiple_members(true)` — without it only the first member's SQL
+  ran. Covered by `restore::tests::receive_upload_decompresses_every_gzip_member`
+  and `phase4_dump::dump_multi_member_gzip_restores_every_member`.
+- `pg_target` over a real SSH tunnel is exercised live by
+  `powview-core/tests/phase6_ssh_jobs.rs` (Phase 6 verification): an export
+  job and a restore job through a bastion whose PostgreSQL has no host port,
+  so the bytes can only have travelled the tunnel. Both job records complete
+  and the rows round-trip.
 - `async-compression 0.4.54` instead of a flate2-only loop: flate2 is
   synchronous and the upload is a streaming `AsyncRead`; buffering it would
   undo the streaming limit.
@@ -250,5 +254,35 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   and `h2` would only add code. `tower-http` sits at 0.6 for the whole
   workspace (reqwest 0.13 requires `^0.6`; the server only uses `TraceLayer`).
 - Not yet verified: interactive TTY prompts (`rpassword` reads `/dev/tty`),
-  Ctrl-C → 130, HTTPS against a live TLS server, Windows path normalisation,
-  and SSH-tunneled jobs.
+  Ctrl-C → 130, and Windows path normalisation. HTTPS is verified live
+  (Phase 6): neither the reference nor the port serves TLS (`serve` is
+  HTTP-only; the docs prescribe a reverse proxy), and the Rust CLI behind a
+  TLS-terminating proxy accepts the proxy CA and refuses an untrusted CA and
+  a wrong-hostname certificate exactly like the reference CLI. SSH-tunneled
+  jobs are verified live by `powview-core/tests/phase6_ssh_jobs.rs`.
+
+## Admin, explorer, saved and MCP routes (Phase 5E)
+
+- The remaining TanStack server functions became REST routes under
+  `/api/databases`, `/api/roles`, `/api/explorer`, `/api/saved/queries` and
+  `/api/saved/views`, following the 5C-1/5C-3 conventions (splat dispatch,
+  `guard_mutation` before auth, user principal only, `routes::zod`
+  validation with byte-exact reference messages, core errors as 500s like
+  the reference throws). Every message was pinned against the reference
+  validators through a Bun oracle before the routes were written.
+- Query-string numbers validate like deserialized JSON numbers (`?limit=10`
+  is the number 10; `?limit=abc` fails the number check), because the
+  reference validators never see strings for numeric fields.
+- An out-of-`i32` `oid` answers the 500 PostgreSQL itself would surface
+  (`value "…" is out of range for type oid`), since the core signature is
+  `i32` and the validator accepts any safe integer.
+- MCP (`/mcp`) reuses the v1 query path with `AuditSource::Mcp`, including
+  a new `explain` input on the shared runner; `GET` is 405, unknown
+  credentials are 401 with the `Bearer` challenge, and the six tool input
+  schemas plus 305 argument cases replay the reference `schema-compat`
+  fixture on every run.
+- The v1 body validators were unified onto `routes::zod`, removing the
+  second 400-line validation layer. The merge fixed two latent message
+  bugs the old code had (required and optional enums now report the enum's
+  own message for missing/wrong-type values, and `ssh.port` 1.5 is rejected
+  instead of truncated to 1); the existing v1 unit tests pin the behavior.

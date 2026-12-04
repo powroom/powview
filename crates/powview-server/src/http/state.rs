@@ -1,7 +1,7 @@
 //! The application state shared by every route group, and the configuration it
 //! is built from.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -126,6 +126,11 @@ pub struct ApiState {
     pools: Arc<PoolRegistry>,
     shutdown: Arc<ShutdownRegistry>,
     assets: Arc<AssetTable>,
+    // --- Phase 5C-3 ---
+    executions: super::executions::ExecutionRegistry,
+    // --- Phase 5D-2 ---
+    jobs: powview_core::jobs::JobStore,
+    loaded_jobs: Arc<HashSet<String>>,
 }
 
 impl std::fmt::Debug for ApiState {
@@ -155,12 +160,31 @@ impl ApiState {
             },
         )
         .await?;
+        // --- Phase 5D-2 ---
+        let jobs = job_store_for(&config);
+        // Loading now starts the retention timer and marks jobs a previous
+        // process left running as interrupted. The ids are the records that
+        // came from disk: the reference re-creates those through its schema,
+        // so their JSON key order is the schema order, while a job this
+        // process creates keeps its object-literal order.
+        let loaded_jobs = match jobs.list().await {
+            Ok(list) => list.into_iter().map(|job| job.id).collect(),
+            Err(error) => {
+                tracing::error!("[powview] could not load the job store: {error}");
+                HashSet::new()
+            }
+        };
         Ok(Self {
             config: Arc::new(config),
             auth: Arc::new(auth),
             pools: Arc::new(PoolRegistry::new()),
             shutdown: Arc::new(ShutdownRegistry::new()),
             assets: Arc::new(AssetTable::embedded()),
+            // --- Phase 5C-3 ---
+            executions: super::executions::ExecutionRegistry::new(),
+            // --- Phase 5D-2 ---
+            jobs,
+            loaded_jobs: Arc::new(loaded_jobs),
         })
     }
 
@@ -200,6 +224,55 @@ impl ApiState {
     pub fn assets(&self) -> &AssetTable {
         &self.assets
     }
+
+    // --- Phase 5C-3 ---
+    /// The running SQL executions, for `POST /api/cancel` and client aborts.
+    pub fn executions(&self) -> &super::executions::ExecutionRegistry {
+        &self.executions
+    }
+
+    // --- Phase 5D-2 ---
+
+    /// The background job store: backups and restores shared by the jobs and
+    /// transfer routes.
+    pub fn jobs(&self) -> &powview_core::jobs::JobStore {
+        &self.jobs
+    }
+
+    /// Whether this job was loaded from disk at startup, so its JSON follows
+    /// the reference's schema key order rather than its creation order.
+    pub fn is_loaded_job(&self, id: &str) -> bool {
+        self.loaded_jobs.contains(id)
+    }
+}
+
+// --- Phase 5D-2 ---
+
+/// Builds the process's job store from the same environment rules as the
+/// reference's `jobStore()`: `POWVIEW_MAX_JOBS` and
+/// `POWVIEW_JOB_RETENTION_HOURS` are read at startup, and the files live in
+/// `<data_dir>/jobs`.
+///
+/// The store's tunnels are its own: `PoolRegistry` owns its `TunnelManager`
+/// inline and exposes only a reference, while `JobStoreOptions::tunnels`
+/// needs an `Arc`. A job on an SSH connection therefore opens its own tunnel
+/// instead of reusing the pool's; sharing it would need a non-visibility
+/// change in `powview-core`.
+fn job_store_for(config: &ServerConfig) -> powview_core::jobs::JobStore {
+    powview_core::jobs::JobStore::new(powview_core::jobs::JobStoreOptions {
+        dir: Some(config.data_dir.join("jobs")),
+        max_running: Some(powview_core::config::max_running_jobs(
+            std::env::var("POWVIEW_MAX_JOBS").ok().as_deref(),
+        ) as usize),
+        retention_ms: Some(
+            powview_core::config::job_retention_hours(
+                std::env::var("POWVIEW_JOB_RETENTION_HOURS").ok().as_deref(),
+            )
+            .saturating_mul(60 * 60 * 1000),
+        ),
+        keep: None,
+        tunnels: None,
+    })
 }
 
 /// One shutdown callback.

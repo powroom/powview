@@ -78,3 +78,32 @@ pub async fn authenticate_parts(
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
+
+// --- Phase 5D-2 ---
+
+/// Resolves a principal that must be a signed-in user (a session, the local
+/// key, or the auth-off local user), for the jobs, backup and restore routes.
+///
+/// Port of `requireUser` in `src/server/dump.server.ts`: with no principal the
+/// answer is the 401 that names the action, and an API token (an agent) gets
+/// the caller's 403 refusal text. The local key counts as a user.
+///
+/// # Errors
+/// [`ApiError`] 401 `unauthenticated` without a principal, 403 `forbidden`
+/// for an API token, or an internal error when the auth file cannot be read.
+pub async fn require_user(
+    headers: &HeaderMap,
+    state: &ApiState,
+    sign_in: &str,
+    tokens_message: &str,
+) -> Result<Principal, ApiError> {
+    let Some(principal) = authenticate_parts(headers, false, state).await? else {
+        return Err(ApiError::unauthenticated(format!(
+            "Sign in, or send the local key, to {sign_in}."
+        )));
+    };
+    if !matches!(principal, Principal::User { .. }) {
+        return Err(ApiError::forbidden(tokens_message));
+    }
+    Ok(principal)
+}

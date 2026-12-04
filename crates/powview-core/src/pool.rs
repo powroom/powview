@@ -495,7 +495,11 @@ impl TestConnectionResult {
 
 /// The reference's `testConnection`: one client, an 8 second connect timeout
 /// and a short query.
-pub async fn test_connection(config: &ConnectConfig) -> Result<TestConnection, PgErrorInfo> {
+///
+/// The error is boxed: [`PgErrorInfo`] is the shared wire-shaped error and is
+/// much larger than the small success value, so the common (successful) path
+/// should not carry the error's footprint (`clippy::result_large_err`).
+pub async fn test_connection(config: &ConnectConfig) -> Result<TestConnection, Box<PgErrorInfo>> {
     let started = Instant::now();
     let connecting = tokio::time::timeout(
         TEST_CONNECT_TIMEOUT,
@@ -505,12 +509,12 @@ pub async fn test_connection(config: &ConnectConfig) -> Result<TestConnection, P
     let mut connection = match connecting {
         Ok(Ok(connection)) => connection,
         Ok(Err(error)) => {
-            return Err(pg_error_info_for_target(
+            return Err(Box::new(pg_error_info_for_target(
                 &error,
                 Some((&config.tcp_host, config.tcp_port)),
-            ));
+            )));
         }
-        Err(_) => return Err(PgErrorInfo::message("timeout expired")),
+        Err(_) => return Err(Box::new(PgErrorInfo::message("timeout expired"))),
     };
     let result = sqlx::query_scalar::<_, String>("SELECT current_setting('server_version') AS v")
         .fetch_one(&mut connection)
@@ -522,10 +526,10 @@ pub async fn test_connection(config: &ConnectConfig) -> Result<TestConnection, P
             latency_ms,
             server_version,
         }),
-        Err(error) => Err(pg_error_info_for_target(
+        Err(error) => Err(Box::new(pg_error_info_for_target(
             &error,
             Some((&config.tcp_host, config.tcp_port)),
-        )),
+        ))),
     }
 }
 

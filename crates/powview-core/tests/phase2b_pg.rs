@@ -80,8 +80,10 @@ async fn server_and_database_lists_match_the_reference() {
     };
 
     let server = get_server_info(&pool).await.expect("server info");
+    // Verified fixtures are PostgreSQL 16 and 17; fail loudly anywhere else
+    // so a new major gets conscious verification instead of silent passing.
     assert!(
-        server.version.starts_with("PostgreSQL 17"),
+        server.version.starts_with("PostgreSQL 16") || server.version.starts_with("PostgreSQL 17"),
         "{}",
         server.version
     );
@@ -96,7 +98,7 @@ async fn server_and_database_lists_match_the_reference() {
     assert!(!server.read_only);
 
     let version = server_version_num(&pool).await.expect("version");
-    assert!(version >= 170_000, "{version}");
+    assert!(version >= 160_000, "{version}");
 
     let roles = list_roles(&pool).await.expect("roles");
     assert!(roles.iter().any(|role| role == "demo"));

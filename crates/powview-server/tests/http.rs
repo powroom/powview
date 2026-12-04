@@ -1153,8 +1153,10 @@ async fn static_misses_and_api_misses_are_404s() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(json_body(&body)["error"]["code"], "not_found");
 
-    let (status, _, _) = send(&state, Method::GET, "/mcp", &[], None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    // /mcp exists now: GET is 405 (the endpoint accepts POST only).
+    let (status, headers, _) = send(&state, Method::GET, "/mcp", &[], None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(header(&headers, header::ALLOW).as_deref(), Some("POST"));
 
     let (status, headers, body) = send(&state, Method::GET, "/assets/%zz", &[], None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1272,7 +1274,7 @@ async fn unexpected_errors_are_500s_and_redact_passwords() {
 }
 
 // ---------------------------------------------------------------------------
-// /api/v1 authentication gate (operations arrive in Phase 6)
+// /api/v1 authentication gate
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -1332,7 +1334,7 @@ async fn v1_answers_unauthenticated_requests_like_the_reference() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(json_body(&body)["error"]["code"], "content_type");
 
-    // Authenticated operations are not mounted yet: the reference's 404.
+    // Authenticated operations are mounted; an empty store lists nothing.
     for headers in [
         vec![("authorization", format!("Bearer {token}"))],
         vec![("x-powview-local-key", key.clone())],
@@ -1344,9 +1346,8 @@ async fn v1_answers_unauthenticated_requests_like_the_reference() {
             .collect();
         let (status, _, body) =
             send(&state, Method::GET, "/api/v1/connections", &borrowed, None).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{borrowed:?}");
-        assert_eq!(json_body(&body)["error"]["code"], "not_found");
-        assert_eq!(json_body(&body)["error"]["message"], "No such endpoint.");
+        assert_eq!(status, StatusCode::OK, "{borrowed:?}");
+        assert_eq!(json_body(&body), json!([]), "{borrowed:?}");
     }
 
     // The document is registered before the splat route.

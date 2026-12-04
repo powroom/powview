@@ -18,10 +18,14 @@ use powview_core::auth::{
     self, ChangePasswordError, LoginLimiter, PasswordError, PasswordHashError, SeedAdminOutcome,
     SetupError as CoreSetupError,
 };
+use powview_core::auth_file::ApiTokenInfo;
 use powview_core::auth_file::{self, AuthFile, AuthFileError};
 use powview_core::session::{self, IssuedSession};
 use powview_core::text::{javascript_length, javascript_trim};
-use powview_core::token::{self, AuthenticateOptions, Authentication, CredentialValues, Principal};
+use powview_core::token::{
+    self, AuthenticateOptions, Authentication, CreateTokenOptions, CreatedToken, CredentialValues,
+    Principal, TokenError,
+};
 use serde::Serialize;
 use tokio::sync::Mutex;
 use utoipa::ToSchema;
@@ -224,6 +228,33 @@ impl std::fmt::Display for OwnPasswordError {
 }
 
 impl std::error::Error for OwnPasswordError {}
+
+/// Creating, listing or revoking an API token failed.
+#[derive(Debug)]
+pub enum TokenStoreError {
+    /// The token input or id is invalid.
+    Token(TokenError),
+    /// `auth.json` could not be saved.
+    Store(AuthStoreError),
+}
+
+impl std::fmt::Display for TokenStoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Token(error) => error.fmt(formatter),
+            Self::Store(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for TokenStoreError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Token(error) => Some(error),
+            Self::Store(error) => Some(error),
+        }
+    }
+}
 
 /// The loaded `auth.json` and the in-memory login limiter.
 pub struct AuthStore {
@@ -498,6 +529,45 @@ impl AuthStore {
             .map_err(OwnPasswordError::Store)?;
         self.issue_session_locked(&file)
             .map_err(OwnPasswordError::Session)
+    }
+
+    /// The stored API tokens, newest first, like `listApiTokens`.
+    pub async fn list_api_tokens(&self) -> Vec<ApiTokenInfo> {
+        let file = self.file.lock().await;
+        token::list_tokens(&file)
+    }
+
+    /// Creates an API token and saves `auth.json`, like `createApiToken`.
+    ///
+    /// The full token is returned once and never stored; the file keeps only
+    /// its SHA-256.
+    ///
+    /// # Errors
+    /// [`TokenStoreError`] for invalid options or a write failure.
+    pub async fn create_api_token(
+        &self,
+        options: CreateTokenOptions,
+    ) -> Result<CreatedToken, TokenStoreError> {
+        let mut file = self.file.lock().await;
+        let created =
+            token::create_token(&mut file, options, now_ms()).map_err(TokenStoreError::Token)?;
+        persist(&self.path, &file)
+            .await
+            .map_err(TokenStoreError::Store)?;
+        Ok(created)
+    }
+
+    /// Revokes an API token and saves `auth.json`, like `revokeApiToken`.
+    ///
+    /// # Errors
+    /// [`TokenStoreError`] when no token has this id or the file cannot be
+    /// saved.
+    pub async fn revoke_api_token(&self, id: &str) -> Result<(), TokenStoreError> {
+        let mut file = self.file.lock().await;
+        token::revoke_token(&mut file, id).map_err(TokenStoreError::Token)?;
+        persist(&self.path, &file)
+            .await
+            .map_err(TokenStoreError::Store)
     }
 
     /// Resolves the credentials of one request, like `authenticate`.

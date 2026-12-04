@@ -16,6 +16,7 @@ numbers; do not overwrite the baseline.
 | Bun (oracle only) | 1.4.4 |
 | Docker / Compose | 29.8.0 / v2.23.0 (Desktop) |
 | PostgreSQL fixtures | 17.12 (demo), 17-alpine (SSH spike) |
+| rustc / cargo (Phase 8 on) | 1.100.1 (20ddd0171 2026-11-25 / 3acc79c0c 2026-11-05); the shared box's `rustup update stable` moved the toolchain mid-Phase 8, see that section |
 
 The machine is shared and WSL 2 restarted once during Phase 0; load average
 during the recorded builds ranged from 4.6 to 30.5 on 9 CPUs. Timings below
@@ -373,3 +374,331 @@ stderr, exit code): `--help`, `-h`, no args, unknown command, `--version`,
 missing positionals, MCP invalid JSON, and the same two commands against a dead
 server. `serve` still boots, answers `/healthz` and 401 on `/api/v1`, and
 exits 0 on SIGTERM.
+
+## Phase 5C-1 (account routes)
+
+Session, tokens, connections, activity, audit, database health and the update
+check, plus the shared zod-compatible validators (`routes::zod`). Browser
+routes take a signed-in user only: an API token is never a credential there,
+whatever its scope.
+
+| Metric | Phase 4D + 5B | Phase 5C-1 |
+| --- | --- | --- |
+| Release binary, unstripped | 7,866,280 B | **15,457,944 B** |
+| Release binary, stripped | 6,545,184 B | **13,190,784 B** |
+| `cargo test --workspace` | 657 passed | **696 passed** |
+| `cargo test -p powview-server` | 81 passed | **120 passed** |
+| `Cargo.lock` packages | 363 | **363** |
+
+## Phase 5C-3 (data routes)
+
+SQL query + cancel, grid rows/count, transactional apply, explain and CSV
+import, with the reference compression rules (`Vary`, `x-gzip`, identity
+fallback) and the 1 MB JSON body cap as shared middleware.
+
+| Metric | Phase 5C-1 | Phase 5C-3 |
+| --- | --- | --- |
+| `cargo test --workspace` | 696 passed | **699 passed** (+3 live) |
+| `Cargo.lock` packages | 363 | **363** |
+
+## Phase 5D-1 (token API)
+
+The full `/api/v1` REST catalogue (connections, tokens, query, audit) behind
+the token gate, verified against a live reference oracle (123/123 endpoint
+checks) and the Rust CLI against both servers.
+
+| Metric | Phase 5C-3 | Phase 5D-1 |
+| --- | --- | --- |
+| `cargo test --workspace` | 699 passed | **718 passed** (+19) |
+| `Cargo.lock` packages | 363 | **363** |
+
+## Phase 5D-2 (jobs and transfer HTTP)
+
+Job list/get/cancel/dismiss/download (ranges), database export create,
+table export (CSV/JSON/NDJSON/SQL, streamed) and restore upload, plus the
+job-store lifecycle in `ApiState` and SIGTERM/SIGINT shutdown wiring.
+
+| Metric | Phase 5D-1 | Phase 5D-2 |
+| --- | --- | --- |
+| `cargo test --workspace` | 718 passed | **731 passed** (+13) |
+| `Cargo.lock` packages | 363 | **363** |
+
+## Phase 5E (admin, explorer, saved, MCP)
+
+The remaining server functions as REST routes: database admin
+(list/create/alter/drop/overview/options/server-info), role admin
+(list/create/alter/drop/privileges), explorer reads (schemas, objects,
+relations, details, DDL, definitions, completion, lookups, labels, diagram),
+saved queries/views CRUD, the `pg_dump` status endpoint, and MCP over HTTP
+(Streamable HTTP, six tools). Tool schemas and 305 argument cases replay the
+reference `schema-compat` fixture byte for byte. The v1 body validators were
+unified onto the shared `routes::zod` layer (which also fixed two latent
+message bugs: required enums and optional enums now report the enum's own
+message for missing/wrong-type values, and `ssh.port` 1.5 is rejected
+instead of truncated).
+
+| Metric | Phase 5D-2 | Phase 5E (final) |
+| --- | --- | --- |
+| Release binary, unstripped | — | **19,648,424 B** |
+| Release binary, stripped | — | **16,870,024 B** |
+| `cargo test --workspace` | 731 passed | **749 passed** (+18: 12 admin, 6 MCP) |
+| `cargo test -p powview-core` (lib) | 465 passed | **465 passed** |
+| `cargo test -p powview-server` (lib) | 87 passed | **90 passed** |
+| `Cargo.lock` packages | 363 | **363** |
+| `powview-core` normal tree | 307 | **307** |
+| `powview-server` normal tree | 397 | **398** (feature-split line; zero new packages, see lockfile) |
+
+Phase 5 total: workspace 657 → **749 passed** (+92, 0 failed), no new crates
+since 5A. Every HTTP route group is ported: auth, session, tokens,
+connections, activity, audit, database health, update info, query/grid/apply/
+explain/import, databases, roles, explorer, saved queries/views, jobs,
+transfer, `/api/v1`, `/mcp`, OpenAPI and the SPA fallback.
+## Phase 6 (verification gaps closed)
+
+Four gaps found by the verification pass, all fixed and proven live:
+
+- Multi-member gzip restores dropped every member after the first
+  (`multiple_members(true)` + unit and live tests).
+- SSH-tunneled export/restore jobs were never exercised live
+  (`phase6_ssh_jobs.rs` through a bastion whose PostgreSQL has no host
+  port).
+- TTY password prompts printed a double newline (`cli/admin.rs`).
+- HTTPS behind a TLS-terminating proxy was unverified: the CLI accepts a
+  proxy CA (via the system store or `SSL_CERT_FILE`) and refuses an
+  untrusted CA and a wrong-host certificate byte-identically to the
+  reference CLI (3/3 matrix, both exit codes and bytes).
+
+PostgreSQL 16 is now a verified fixture alongside 17
+(`phase2b_pg` 5/5, `phase3_db_admin` 8/8, `phase3b_roles` 5/5,
+`phase4_dump` 7/7 on both majors). The dump suite was made
+version-parametric: on a pre-17 target the round-trips mirror the restore
+route's legacy path (drop the `transaction_timeout` line, custom files
+through the `pg_restore`/psql script pair), so the legacy path is covered
+live for the first time. The product code needed no change — the route
+already gated correctly; only the tests assumed a 17 fixture.
+
+All 18 ignored tests are accounted for: the 16 fixture-gated ones were
+run live and pass (pools, draft_flow, ssh_tunnel 6/6 incl. key auth,
+tls_postgres 2/2, tunnel_tls, spike_pg_text, spike_ssh_tunnel, v1_api),
+and the remaining 2 are `ignore`d doctests (doc snippets by design).
+
+| Metric | Phase 5E | Phase 6 |
+| --- | --- | --- |
+| `cargo test --workspace` | 749 passed | **752 passed** (+1 gzip unit, +1 multi-member live, +1 SSH jobs) |
+| `cargo test -p powview-core` (lib) | 465 passed | **466 passed** |
+| Ignored tests | 18 | **18** (16 run live green, 2 doc snippets) |
+
+## Phase 8 (size + performance)
+
+Size tuning used only levers that cannot change behaviour: fat LTO and
+stripping the shipped artifact. Runtime was measured, not tuned: the only
+"optimisation" tried (`opt-level = "s"`) was rejected on its measurements.
+
+### Toolchain drift during the phase
+
+The Phase 0 table above records rustc 1.95.0. Another process on the shared
+box ran `rustup update stable` at 10:38 while this phase was building, so the
+toolchain became **rustc/cargo 1.100.1**. All before/after numbers below were
+therefore re-measured with one compiler (1.100.1), and the start-of-phase
+numbers are kept next to them. The newer clippy introduced
+`clippy::result_large_err` for `pool::test_connection`; that is the only
+product-code change in this phase (see below).
+
+### Profile change (`crates/Cargo.toml`)
+
+| Setting | Before | After | Why |
+| --- | --- | --- | --- |
+| `lto` | `"thin"` | **`"fat"`** | Cross-crate inlining/merge; removes duplicate copies of generic and crypto code. No semantic change. Cost: longer release build. |
+| `codegen-units` | `1` | `1` | Already optimal for size. |
+| `strip` | unset (Cargo's release default strips debuginfo) | **`"symbols"`** | Drops the ELF symbol table (2.6 MB) from the shipped binary. No runtime effect; it only makes a panic backtrace print addresses instead of symbol names. |
+
+Not used: `panic = "abort"` (changes unwinding/`catch_unwind` behaviour) and
+`opt-level = "s"` (a runtime trade, measured and rejected below).
+
+### Release binary size
+
+| Metric | Start of phase (1.95.0, thin) | Same compiler, `lto=thin` (1.100.1) | Final: `lto=fat` + `strip=symbols` |
+| --- | --- | --- | --- |
+| Unstripped (symbol table, no DWARF) | 19,648,520 B | 20,164,072 B | **17,690,664 B** |
+| Stripped (shipped) | 16,869,768 B | 16,675,320 B | **15,090,872 B** |
+
+Phase 5E recorded 19,648,424 / 16,870,024 B; the start-of-phase build was
+96 B / 256 B different (build-id/layout noise), same tree.
+
+- Final vs documented Phase 5E: **−1,957,760 B (−9.96%)** unstripped,
+  **−1,779,152 B (−10.55%)** stripped.
+- Same compiler, thin → fat: **−2,473,408 B (−12.27%)** unstripped. Fat LTO is
+  the whole gain; `strip = "symbols"` then removes the 2,599,792 B symbol
+  table from the shipped file.
+- With `strip = "none"` the same `lto=fat` build is 22,209,584 B because it
+  keeps 4.5 MB of DWARF line/range tables. That is only recorded to explain
+  what "unstripped" means here: Cargo 1.100 strips debuginfo in release by
+  default, so the 17.69 MB figure is the ordinary unstripped artifact.
+- `Cargo.lock` stays at **363 packages**; `powview-server` normal tree 398.
+  No crate was added, removed, or feature-changed.
+
+Build time (`CARGO_BUILD_JOBS=2`, shared box, load 4–30):
+
+| Build | Time |
+| --- | --- |
+| `cargo build --release -p powview-server`, cold target, `lto=thin` | 4 min 06 s |
+| same, `lto=fat` | 5 min 27 s – 6 min 36 s |
+| same, `lto=fat`, no-op rebuild | 1.5 s |
+
+### What the final binary is made of
+
+Sections of the shipped 15,090,872 B ELF: `.text` 11,820,705 B, `.rodata`
+1,073,829 B, `.eh_frame` 812,412 B, `.gcc_except_table` 511,848 B,
+`.data.rel.ro` 231,608 B, `.data` 206,728 B, `.rela.dyn` 319,536 B (the rest
+is headers, `.got`, `.dynsym`, `.strtab`). Code, not data, dominates.
+
+Symbol sizes from the unstripped `lto=thin` 1.95.0 build (`nm -C -S
+--size-sort`, 19,129 defined symbols, 13,693,358 B attributed; the rest is
+anonymous constants, unwind tables and section padding). Percentages are of
+the attributed bytes:
+
+| Crate (demangled symbol prefix) | Bytes | Share |
+| --- | --- | --- |
+| `powview_server` (routes + CLI) | 2,063,911 | 15.1% |
+| `core` (monomorphised std core) | 1,934,349 | 14.1% |
+| `powview_core` (SQL, dump, jobs, introspect) | 1,097,855 | 8.0% |
+| anonymous/static data | 807,695 | 5.9% |
+| `tokio` | 603,522 | 4.4% |
+| `russh` | 528,005 | 3.9% |
+| `rustls` | 483,038 | 3.5% |
+| `sqlx_postgres` | 398,856 | 2.9% |
+| `axum` | 353,003 | 2.6% |
+| `alloc` / `std` | 592,997 | 4.3% |
+| `ssh_key` | 241,916 | 1.8% |
+| `sqlx_core` | 238,443 | 1.7% |
+| `clap_builder` | 233,039 | 1.7% |
+| `primeorder` + `p521` + `p384` + `p256` + `curve25519_dalek` | 591,000 | 4.3% |
+| `serde_json` | 160,775 | 1.2% |
+| `regex_syntax` + `regex_automata` | 268,248 | 2.0% |
+
+Largest single symbols are crypto tables pulled in by ring/russh:
+`ecp_nistz256_precomputed` 151,552 B, `p521::...::BASEPOINT_TABLE` 115,784 B,
+`p384` basepoint 56,456 B, plus the CLI/route async closures (88,749 B and
+85,630 B). Fat LTO mostly collapses the duplicate generic instantiations that
+show up as `powview_server`/`core`/`tokio` bytes here.
+
+### Rejected: `opt-level = "s"`
+
+With `lto=fat`, `codegen-units=1`, `strip=symbols`:
+
+| | `opt-level=3` (default) | `opt-level="s"` |
+| --- | --- | --- |
+| Stripped size | 15,091,576 B | **10,377,920 B** (−31.2%) |
+| `GET /api/session` mean / p95 | 0.130 / 0.204 ms | 0.194 / 0.295 ms (+49% / +45%) |
+| grid page mean / p95 | 1.771 / 2.214 ms | 2.236 / 3.064 ms (+26% / +38%) |
+| `POST /api/v1/query` mean / p95 | 2.717 / 3.758 ms | 3.560 / 4.870 ms (+31% / +30%) |
+| `schema-objects` mean / p95 | 2.181 / 2.927 ms | 2.567 / 3.448 ms (+18% / +18%) |
+
+It buys 4.7 MB by making every endpoint 18–49% slower, so it was reverted.
+The profile keeps the default `opt-level`.
+
+### Gate
+
+`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --
+-D warnings` and `cargo test --workspace --no-fail-fast -- --test-threads=2`
+(with `POWVIEW_TEST_DATABASE_URL`/`P5D1_TEST_DATABASE_URL` on `p6-pg` and
+`POWVIEW_TEST_PG_BIN=/home/pow/.local/pg17-client/bin`) are green:
+**752 passed, 0 failed, 18 ignored** (16 fixture-gated, 2 doctests).
+
+The single product-code edit is required by the newer clippy:
+`pool::test_connection` now returns `Result<TestConnection, Box<PgErrorInfo>>`
+(the 208-byte shared error no longer inflates every success value). Only the
+error path allocates; the JSON/wire shape and every message are unchanged,
+and the tests that inspect `code`/`message` pass unmodified.
+
+### Performance on identical seeded data
+
+Both servers read the same PostgreSQL database and equivalent data folders
+(see methodology). Median of a 200-request run, milliseconds:
+
+| Endpoint | Rust mean | Rust p50 | Rust p95 | Bun mean | Bun p50 | Bun p95 | Rust/Bun p95 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| auth state, browser transport | 0.161 | 0.151 | 0.258 | 0.527 | 0.456 | 0.976 | **0.26×** |
+| auth state, REST (`/api/auth/state`) | 0.161 | 0.151 | 0.258 | 0.398 | 0.365 | 0.539 | **0.48×** |
+| grid page, `pageSize=100` | 1.956 | 1.884 | 2.502 | 3.374 | 3.166 | 4.504 | **0.56×** |
+| `POST /api/v1/query` (100-row SELECT) | 2.643 | 2.549 | 3.565 | 3.722 | 3.585 | 5.148 | **0.69×** |
+| list tables (schema objects) | 2.628 | 2.430 | 3.591 | 2.879 | 2.739 | 3.917 | **0.92×** |
+
+A second run of both sides agreed within 4% (p50) on session/grid/v1 and
+within 12% on schema objects (its first Rust run had one 11 ms p99 outlier);
+the table uses the second run. Rust is faster on every endpoint, most of all
+on the per-request auth check and the grid read. Introspection is close to
+parity because both sides spend the time in the same catalog queries.
+
+Response bodies are not byte-comparable across the transports: the Rust grid
+page is 6,651 B of JSON, the reference's server-function response is 15,771 B
+of seroval cross-JSON (and 205 B vs 82 B for the auth state). The
+`POST /api/v1/query` response is identical except its `durationMs` field.
+
+### Memory and startup
+
+| Metric | Rust | Bun |
+| --- | --- | --- |
+| Idle RSS, 2–3 s after boot (median of 5) | **7.6 MiB** (7.3–9.3) | **50.2 MiB** (49.6–51.1) |
+| RSS after the 200-request benches | 11.7–12.4 MiB | 87–111 MiB |
+| Time to first 200 (median of 5) | **29.7 ms** (7.7–143.7) | **1,024 ms** (695–1,838) |
+
+Startup is spawn → first 200 on `/healthz` (Rust) or `/api/auth/state` (Bun)
+with a warm page cache; the box was also running other builds, which explains
+the wide Rust tail (7.7–143.7 ms). RSS is `VmRSS` from `/proc`.
+
+### CLI
+
+Wall clock of 20 runs against the same Rust server (port 34811), local key
+from `POWVIEW_DATA_DIR`, same `POWVIEW_URL`:
+
+| Command | Rust release CLI | `bun cli/powview.ts` |
+| --- | --- | --- |
+| `status` | p50 6.61 ms, mean 14.17 ms | p50 21.90 ms, mean 22.15 ms |
+| `tables Shop` | p50 8.17 ms, mean 15.52 ms | p50 22.16 ms, mean 22.15 ms |
+
+The Rust mean is inflated by two 149–153 ms host-scheduling outliers; its p50
+is the representative number. The reference pays Bun's runtime boot on every
+invocation (~20 ms floor).
+
+### Methodology
+
+- Database: the reused `p6-pg` container (`postgres:17.12-alpine`,
+  `127.0.0.1:55476`, `demo`/`demo`, database `shop`). Seeded once with
+  `public.p8_perf_orders` — `id bigserial PRIMARY KEY`, `customer text`,
+  `amount numeric(12,2)`, `status text`, `created_at timestamptz`, 5,000
+  deterministic rows — then `ANALYZE`. Dropped afterwards; the database is
+  back to its previous (empty `public`) state.
+- Data folders: one seed folder bootstrapped by the release server with
+  `POWVIEW_CONNECTIONS='Shop=postgres://demo:demo@127.0.0.1:55476/shop'`,
+  `POWVIEW_ADMIN_USER=admin`, `POWVIEW_ADMIN_PASSWORD=...`,
+  `POWVIEW_UPDATE_CHECK=off`; copied byte-identically to the Rust and Bun
+  folders (same `connections.json` id `01c17084`, `encryption.key`,
+  `auth.json`).
+- Rust: `./crates/target/release/powview serve` on port 34811,
+  `POWVIEW_DATA_DIR` = the Rust folder. Login: `POST /api/session/login`.
+- Reference: `bun server.ts` on port 34812, its own copy of the data folder.
+  The `dist/` served was the existing build from the main checkout (its `src/`
+  is byte-identical to this tree and no source file is newer than
+  `dist/server/server.js`). Login: the real browser transport
+  (`signInFn`): `POST /_serverFn/<id>` with a seroval cross-JSON body,
+  `x-tsr-serverFn: true` and an `Origin` header; ids are read from the
+  function map in `dist/server/server.js`.
+- Why the endpoint pairs differ: the reference has no REST routes for the
+  browser API. `authStateFn`, `fetchRowsFn` and `schemaObjectsFn` are
+  TanStack Start server functions under `/_serverFn/<sha256>`; only
+  `/api/v1/*` and `/api/auth/*` are plain REST. The Rust server exposes those
+  same operations as `/api/session`, `/api/grid` and
+  `/api/explorer/schema-objects`, so each is compared with its real
+  reference counterpart (browser transport), plus the reference's REST
+  `/api/auth/state` as a second data point.
+- Requests: strictly sequential on one keep-alive connection, 10 warm-up
+  requests then 200 measured; the timer covers request + full body read.
+  Rust side: Python `http.client`. Reference side: a Bun script using the
+  same fetch path as the browser, with the seroval payloads encoded once
+  before the timed loop. No concurrency and no load generator.
+- Ports used: 34801/34803/34804 (size-tuning smoke and `opt-level` A/B),
+  34811/34812 (main benchmark), 34821–34825/34831–34835 (startup runs). All
+  are closed. Benchmark scripts and raw JSON results were left in `/tmp/p8/`
+  (not part of the repo); the data folders, binaries and `p8_` database
+  objects were removed.
