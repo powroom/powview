@@ -43,6 +43,53 @@ tokio, tower-http, utoipa, clap, tracing, tracing-subscriber and argon2.
 use them; they are not linked into this binary. Phase 1 promotes them, so expect
 the binary to grow then.
 
+## At a glance: Rust rewrite vs the TypeScript reference
+
+Same box, same PostgreSQL, equivalent data folders. API latency rows are the
+Phase 8 measurements (identical seeded database, 200 sequential requests after
+10 warm-ups, one keep-alive connection); the startup, memory and
+`/api/auth/state` rows were re-measured on the Phase 9 build (`243bc33`) on
+2026-12-04. The `/api/auth/state` body is byte-identical on both sides (79 B,
+md5 `6d9d227b...`).
+
+| Metric | Rust rewrite | Bun/TypeScript reference | Ratio |
+| --- | --- | --- | --- |
+| Shipped artifact | **18.9 MiB** single binary (server + CLI + SPA) | 102.3 MiB Bun runtime + 8.1 MiB dist (client + server) = **110.4 MiB** minimum | 5.9× smaller |
+| Full working install | **18.9 MiB** | Bun 102.3 MiB + `node_modules` 827 MiB + `dist` 13 MiB = **~942 MiB** | ~50× smaller |
+| Idle RSS, 2.5 s after boot | **22.2 MiB** (20.7–24.7) | **49.0 MiB** (48.2–50.6) | 2.2× less |
+| Spawn → first 200 | **19.2 ms** (17.2–98.0) | **87.9 ms** (84.5–92.5) | 4.6× faster |
+| `GET /api/auth/state` p50 / p95 | **0.14 / 0.28 ms** | 0.28 / 0.56 ms | ~2× faster |
+| `GET /` (SPA shell) p50 / p95 | **0.14 / 0.31 ms** | 0.63 / 1.30 ms | 4.5× / 4.2× faster |
+| Grid page, 100 rows, p50 / p95 | **1.88 / 2.50 ms** | 3.17 / 4.50 ms | 1.8× / 1.8× faster |
+| `POST /api/v1/query`, 100 rows, p50 / p95 | **2.55 / 3.57 ms** | 3.59 / 5.15 ms | 1.4× / 1.4× faster |
+| List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
+| CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
+| Source | 82,744 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
+| Tests | 752 `cargo test` | 1,610 `bun test` | — |
+
+Notes:
+
+- "Shipped artifact" counts what has to be on disk to serve the app. The Rust
+  file embeds the SPA and its `.br`/`.gz` copies; the reference needs Bun plus
+  `dist/client` and `dist/server`. The 827 MiB `node_modules` includes dev
+  dependencies, so the full-install ratio is an upper bound; the
+  minimum-deploy ratio (5.9×) is not.
+- `GET /` returns 2,415 B from the Rust binary (`dist/spa/index.html`) and
+  1,057 B from the reference (`dist/client/index.html`). Each build emits its
+  own asset manifest, so the bytes differ; both are the shell for their own
+  client build.
+- Startup and RSS were measured with a warm page cache and no other load:
+  spawn → first 200 on `/api/auth/state`, then `VmRSS` at 2.5 s. Phase 8's
+  colder run measured 29.7 ms (Rust) vs 1,024 ms (Bun); the direction and the
+  order of magnitude are stable, the absolute numbers are not.
+- Latency excludes network beyond loopback and is sequential, not throughput
+  under concurrency. The Rust binary uses the default `opt-level`; the rejected
+  `opt-level = "s"` build was 31% smaller but 18–49% slower (Phase 8).
+- Rust is bigger in source lines because the reference leans on TanStack,
+  Zod, React and Node APIs that the Rust tree spells out (validation, HTTP
+  client, jobs, CLI). Release builds are slower: 5–6.5 min with fat LTO,
+  versus seconds for the Bun bundle.
+
 ## Build times
 
 "Cold target" means `cargo clean` first. Page-cache state matters a lot on this
