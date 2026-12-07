@@ -67,12 +67,21 @@ examples in the third column are actual test names.
 | `scripts/guardrails.test.ts` | A lint/type suppression comment slipping into the tree. |
 | `powview-core` unit tests (465) | Store/encryption, auth/tokens/access, pool/timeouts, introspection, SQL execution/cancel, apply, dump/restore, jobs, export/import, db/role admin, saved queries/views, literals, cursors. |
 | `powview-server` unit tests (90) | Auth store, principal/credential rules, body/query/cookie parsing, error mapping, CLI parser parity, embedded assets. |
-| `powview-core/tests/phase2_*` (45) | PostgreSQL protocol, grid/cursor/data, execute/cancel and transaction behaviour. |
-| `powview-core/tests/phase3_*` (13) | Database/role admin and privileges (DDL and version gates). |
-| `powview-core/tests/phase4_*` (45) | Dump/restore round trips, agent/export/access, job lifecycle and kill-on-stop. |
+| `powview-core/tests/postgres_protocol` (5) | PostgreSQL protocol and binary/text value handling. |
+| `powview-core/tests/data_grid` (15) | Grid paging, filters, counts and cursor behaviour. |
+| `powview-core/tests/grid` (9) | Cursor and page-size edge cases. |
+| `powview-core/tests/execute` (21) | SQL execution, cancellation, transactions and read-only rules. |
+| `powview-core/tests/db_admin` (8) | Database admin DDL and version gates. |
+| `powview-core/tests/roles` (5) | Role admin, privileges and SCRAM. |
+| `powview-core/tests/agent_export` (18) | Agent query access, table export and access rules. |
+| `powview-core/tests/dump_restore` (7) | Dump/restore round trips, formats and gzip members. |
+| `powview-core/tests/jobs` (19) | Job lifecycle, persistence and kill-on-stop. |
 | `powview-server/tests/http` (21) | Host/origin/content-type/body limits, auth gate, static assets and error bodies. |
-| `powview-server/tests/phase5c1` (20) | Session/connection/token/activity/audit routes and exact reference bytes. |
-| `powview-server/tests/phase5e_admin` (12) | Saved/database/role/explorer route validation and method routing. |
+| `powview-server/tests/routes_account` (20) | Session/connection/token/activity/audit routes and exact reference bytes. |
+| `powview-server/tests/routes_admin` (12) | Saved/database/role/explorer route validation and method routing. |
+| `powview-server/tests/routes_data` (3) | Grid, apply, EXPLAIN, CSV import and compression routes. |
+| `powview-server/tests/routes_browser_auth` (2) | Shared browser gate and exact validation messages. |
+| `powview-server/tests/routes_update_failure` (1) | Update check failure leaves the previous cache. |
 | `powview-server/tests/v1_api` (11) | Token API scope, connection restrictions, query/audit and 401/403 shapes. |
 | `powview-server/tests/jobs_http` (10) | Job download/range/cancel/dismiss and upload failure paths. |
 | `powview-server/tests/mcp` (6) | MCP tool arguments, auth, and schema fixtures. |

@@ -1,13 +1,10 @@
 //! Restore: a backup file is run into a database with `psql` or `pg_restore`.
 //!
-//! Port of the non-HTTP parts of `src/server/restore.server.ts` and of
-//! `src/lib/db-restore.ts`. The file is streamed, never held in memory:
-//! [`receive_upload`] takes any Tokio reader. Arguments are always an array,
-//! the password only travels in `PGPASSWORD`, and nothing runs until the
-//! first bytes match the chosen format.
+//! The file is streamed, never held in memory: [`receive_upload`] takes any Tokio reader. Arguments
+//! are always an array, the password only travels in `PGPASSWORD`, and nothing runs until the first
+//! bytes match the chosen format.
 //!
-//! The API is job-agnostic: explicit parameters, progress and logs through
-//! hooks, no job store.
+//! The API is job-agnostic: explicit parameters, progress and logs through hooks, no job store.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -185,7 +182,7 @@ impl RestoreParamsError {
         &self.message
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         "invalid_request"
     }
@@ -354,7 +351,7 @@ impl RequireToolError {
         &self.message
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         "pg_tools_missing"
     }
@@ -757,7 +754,7 @@ impl UploadError {
         }
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         match self {
             Self::BadRequest { .. } => "invalid_request",
@@ -1035,7 +1032,7 @@ impl RestoreError {
         }
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Spawn { .. } => "restore_failed",

@@ -126,9 +126,7 @@ pub struct ApiState {
     pools: Arc<PoolRegistry>,
     shutdown: Arc<ShutdownRegistry>,
     assets: Arc<AssetTable>,
-    // --- Phase 5C-3 ---
     executions: super::executions::ExecutionRegistry,
-    // --- Phase 5D-2 ---
     jobs: powview_core::jobs::JobStore,
     loaded_jobs: Arc<HashSet<String>>,
 }
@@ -160,7 +158,6 @@ impl ApiState {
             },
         )
         .await?;
-        // --- Phase 5D-2 ---
         let jobs = job_store_for(&config);
         // Loading now starts the retention timer and marks jobs a previous
         // process left running as interrupted. The ids are the records that
@@ -180,9 +177,7 @@ impl ApiState {
             pools: Arc::new(PoolRegistry::new()),
             shutdown: Arc::new(ShutdownRegistry::new()),
             assets: Arc::new(AssetTable::embedded()),
-            // --- Phase 5C-3 ---
             executions: super::executions::ExecutionRegistry::new(),
-            // --- Phase 5D-2 ---
             jobs,
             loaded_jobs: Arc::new(loaded_jobs),
         })
@@ -225,13 +220,10 @@ impl ApiState {
         &self.assets
     }
 
-    // --- Phase 5C-3 ---
     /// The running SQL executions, for `POST /api/cancel` and client aborts.
     pub fn executions(&self) -> &super::executions::ExecutionRegistry {
         &self.executions
     }
-
-    // --- Phase 5D-2 ---
 
     /// The background job store: backups and restores shared by the jobs and
     /// transfer routes.
@@ -245,8 +237,6 @@ impl ApiState {
         self.loaded_jobs.contains(id)
     }
 }
-
-// --- Phase 5D-2 ---
 
 /// Builds the process's job store from the same environment rules as the
 /// reference's `jobStore()`: `POWVIEW_MAX_JOBS` and
@@ -282,7 +272,7 @@ pub type ShutdownHook = Box<dyn FnOnce() + Send + 'static>;
 ///
 /// The reference keeps one global hook (`JOBS_STOP`): the jobs store registers
 /// it, and `server.ts` calls it on SIGINT/SIGTERM before stopping the listener.
-/// The jobs phase registers its own callback here.
+/// The job routes register their own callback here.
 #[derive(Clone, Default)]
 pub struct ShutdownRegistry {
     hooks: Arc<Mutex<Vec<ShutdownHook>>>,

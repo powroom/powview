@@ -1,4 +1,4 @@
-//! PostgreSQL integration tests for Phase 2B (introspection, diagram, health,
+//! PostgreSQL integration tests for introspection, diagram, health,
 //! activity).
 //!
 //! Set `POWVIEW_TEST_DATABASE_URL` to a superuser connection on a disposable
@@ -13,7 +13,7 @@
 //!   -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=shop \
 //!   postgres:17-alpine -c shared_preload_libraries=pg_stat_statements
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55434/shop \
-//!   cargo test -p powview-core --test phase2b_pg
+//!   cargo test -p powview-core --test postgres_protocol
 //! ```
 
 use std::time::Duration;

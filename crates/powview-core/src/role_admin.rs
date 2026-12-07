@@ -1,18 +1,14 @@
 //! Creating, changing and dropping PostgreSQL roles (users and groups).
 //!
-//! Port of `src/server/role-admin.server.ts` and the role part of
-//! `src/lib/ddl.ts` (`roleProblem`, `createRoleSql`, `alterRoleSql`,
-//! `dropRoleSql`, `PASSWORD_MASK`). The client sends the wanted state, never
-//! SQL: this module reads the current state from the catalog and builds every
-//! statement itself with [`crate::literal::quote_ident`] and
-//! [`crate::literal::quote_literal`]. A typed password becomes a SCRAM-SHA-256
-//! verifier here (see [`crate::scram`]); the plain text never reaches
-//! PostgreSQL and the verifier is masked out of every returned statement.
+//! The client sends the wanted state, never SQL: this module reads the current state from the
+//! catalog and builds every statement itself with [`crate::literal::quote_ident`] and
+//! [`crate::literal::quote_literal`]. A typed password becomes a SCRAM-SHA-256 verifier here (see
+//! [`crate::scram`]); the plain text never reaches PostgreSQL and the verifier is masked out of
+//! every returned statement.
 //!
-//! Functions take a pool for the connection's default database, like the
-//! reference selects it from the connection. The runners, the result shape,
-//! the refusal and the name/setting builders are shared with the database
-//! changes ([`crate::db_admin`]), like the reference shares them.
+//! Functions take a pool for the connection's default database, like the reference selects it from
+//! the connection. The runners, the result shape, the refusal and the name/setting builders are
+//! shared with the database changes ([`crate::db_admin`]), like the reference shares them.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, PgPool, Row as _};

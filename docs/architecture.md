@@ -1,4 +1,4 @@
-# Rust rewrite decisions
+# Architecture decisions
 
 Accepted divergences from the TypeScript reference, judgment calls, and
 follow-ups. Everything not listed here matches the reference exactly (verified
@@ -8,7 +8,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 
 - Dynamic result sets go through the simple protocol (`raw_sql`) with
   server-rendered text; parameterized display queries stay extended only when
-  every output column is statically `::text` (see `docs/rust-spikes.md`).
+  every output column is statically `::text` (see `docs/compatibility.md`).
 - Prepared-statement cache is disabled (`statement_cache_capacity(0)`) and
   `extra_float_digits` is unset: node-postgres uses unnamed statements and
   never sends the option.
@@ -96,7 +96,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   `pg_error`, `redact_secrets`, `non_empty`, `io_code`).
 - `describe_fields` does not cache `pg_type` rows (the reference caches per
   connection): results are identical, custom types cost one extra catalog
-  query per fetch. FOLLOW-UP: measure before optimizing (Phase 8).
+  query per fetch. FOLLOW-UP: measure before optimizing.
 - Grid `rows.length` fallback for `rowCount` and the `truncated → null` rule
   are ported exactly, including the cursor `SELECT`/count conventions.
 
@@ -123,19 +123,19 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   reference, does not surface it.
 - `format_limit` prints limits of 1e21 MB and above in full instead of JS's
   `1e+21` notation (absurd input, same meaning).
-- Multi-member gzip archives are verified live (Phase 6): the decoder
+- Multi-member gzip archives are verified live: the decoder
   needed `multiple_members(true)` — without it only the first member's SQL
   ran. Covered by `restore::tests::receive_upload_decompresses_every_gzip_member`
-  and `phase4_dump::dump_multi_member_gzip_restores_every_member`.
+  and `dump_restore::dump_multi_member_gzip_restores_every_member`.
 - `pg_target` over a real SSH tunnel is exercised live by
-  `powview-core/tests/phase6_ssh_jobs.rs` (Phase 6 verification): an export
+  `powview-core/tests/ssh_jobs.rs`: an export
   job and a restore job through a bastion whose PostgreSQL has no host port,
   so the bytes can only have travelled the tunnel. Both job records complete
   and the rows round-trip.
 - `async-compression 0.4.54` instead of a flate2-only loop: flate2 is
   synchronous and the upload is a streaming `AsyncRead`; buffering it would
   undo the streaming limit.
-- Reused from earlier phases rather than re-ported: `store::redact_secrets`
+- Reused from the core layer rather than duplicated: `store::redact_secrets`
   (checked against `redact.ts`), `literal::quote_ident`, the `text` JS
   trim and length helpers, `config::{restore_limit_mb, pg_dump, pg_bin,
   js_number}` (more exact than a `Number()` port, e.g. signed hex is NaN),
@@ -162,24 +162,24 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - `AgentQueryInput` takes `i64` where the reference floors a JS number;
   validated callers always send integers, so the floor is the identity.
 - `AGENT_SCOPE_HEADER` is exported although the reference keeps it private:
-  the HTTP phase needs it.
+  the HTTP layer needs it.
 - `access.rs` only re-exports `token::{Access, Principal}` and the header
   constants; no access logic is duplicated.
 - HTTP wiring, pool-registry resolution and the cancel path are deferred to
-  the HTTP phase by design.
+  the HTTP layer by design.
 
-## HTTP server (axum, Phase 5 A)
+## HTTP server (axum)
 
 - Browser sign-in, setup, logout and password change are server-function
   RPC in the reference (`src/api/session.functions.ts`,
   `account.functions.ts`); its own test asserts the old
-  `/api/auth/{login,setup,logout,password}` paths answer 404. Phase 5 A
+  `/api/auth/{login,setup,logout,password}` paths answer 404. The HTTP layer
   therefore mounts only `GET /api/auth/state` and
   `POST /api/auth/reset-password`, exactly like `auth-api.server.ts`.
   `AuthStore::{sign_in, set_up_first_admin, change_own_password}` exist
   for the new REST endpoints that replace the RPC (next wave, before the
   frontend port).
-- `/healthz` and `/api/v1/openapi.json` are Rust-only (phase 0 decisions);
+- `/healthz` and `/api/v1/openapi.json` are Rust-only additions;
   the reference answers the OpenAPI path with 401 from its v1 gate.
 - ETag is FNV-1a 64 instead of Bun's wyhash; the `"<lowercase hex>"` format,
   strong comparison, `W/`, `*` and 304 semantics match. Verified against
@@ -209,16 +209,16 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   a JSON 404 where the reference's SPA fallback answers an HTML 404 or an
   empty 400.
 - `http-body 1.1.0` is pinned: axum otherwise adds `Content-Length: 0` to a
-  304. `rust-embed` (pinned since phase 0) is now active for the SPA.
+  304. `rust-embed` (pinned from the start) serves the SPA.
 - `store::redact_secrets` became `pub` (visibility only) so 500 bodies are
   redacted the way the reference redacts them.
 
-## Background jobs (Phase 4 D) and the CLI (Phase 5 B)
+## Background jobs and the CLI
 
 - The job store (`core::jobs`) keeps the reference's on-disk contract: one
   `jobs/<id>/meta.json` per job with the same key order, 2-space printing, no
   trailing newline, mode 0600 (job dir 0700); export and restore run through the
-  Phase 4B `dump::run_dump` / `restore::run_restore`, never
+  the dump/restore path (`dump::run_dump` / `restore::run_restore`), never
   `export::export_table`.
 - `job_store()` is a `OnceLock` singleton and `stop_jobs()` replaces the
   reference's `globalThis[JOBS_STOP]` hook. Rust has no process `exit` hook:
@@ -255,13 +255,13 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   workspace (reqwest 0.13 requires `^0.6`; the server only uses `TraceLayer`).
 - Not yet verified: interactive TTY prompts (`rpassword` reads `/dev/tty`),
   Ctrl-C → 130, and Windows path normalisation. HTTPS is verified live
-  (Phase 6): neither the reference nor the port serves TLS (`serve` is
+  (verified live): neither the reference nor the port serves TLS (`serve` is
   HTTP-only; the docs prescribe a reverse proxy), and the Rust CLI behind a
   TLS-terminating proxy accepts the proxy CA and refuses an untrusted CA and
   a wrong-hostname certificate exactly like the reference CLI. SSH-tunneled
-  jobs are verified live by `powview-core/tests/phase6_ssh_jobs.rs`.
+  jobs are verified live by `powview-core/tests/ssh_jobs.rs`.
 
-## Admin, explorer, saved and MCP routes (Phase 5E)
+## Admin, explorer, saved and MCP routes
 
 - The remaining TanStack server functions became REST routes under
   `/api/databases`, `/api/roles`, `/api/explorer`, `/api/saved/queries` and
@@ -287,7 +287,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   own message for missing/wrong-type values, and `ssh.port` 1.5 is rejected
   instead of truncated to 1); the existing v1 unit tests pin the behavior.
 
-## Shipping the Rust binary (Phase 10)
+## Shipping the Rust binary
 
 - Docker: the image is built from `crates/` in a `rust:1.100-slim` stage (one per target
   architecture), embedding the `dist/spa` built by the Bun client stage. The runtime is
@@ -313,7 +313,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   unsigned (no Apple Developer certificate), so Gatekeeper may require an explicit allow on
   first run.
 
-## Rust-native route layer (Phase 11A)
+## Rust-native route layer
 
 - The browser gate is one function, `require_browser_user`, not an extractor.
   The reference checks the endpoint and method, then `guardMutation`, and only
@@ -332,7 +332,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - No new dependency and no public route change; the refactor is guarded by the
   existing byte fixtures and the live PostgreSQL suite.
 
-## Single implementation and runtime tuning (Phases 12–13)
+## Single implementation and runtime tuning
 
 - The TypeScript server, CLI and oracle tests were removed from the working
   tree and archived at tag `ts-oracle` (`4bd6598`). Every product endpoint and
@@ -357,7 +357,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   raised idle RSS from 20.1 to 37.1 MiB on a tool whose footprint is a feature.
   The measurements are in the metrics doc, not just an opinion.
 
-## Dead-code audit (Phase 14)
+## Dead-code audit
 
 - The audit used `cargo machete`, `ts-prune`, an import graph and a dependency
   scan. Neither dependency graph had unused crates; the removals are dead

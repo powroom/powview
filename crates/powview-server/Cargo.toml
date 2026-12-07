@@ -29,14 +29,14 @@ tower-http = { workspace = true, features = ["compression-gzip"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 utoipa.workspace = true
-# CLI (Phase 5 B): the CLI talks to a running server over HTTP; see the
+# CLI: the CLI talks to a running server over HTTP; see the
 # workspace comments for why each crate is pinned.
 chrono.workspace = true
 reqwest.workspace = true
 rpassword.workspace = true
 rustls.workspace = true
 tokio-util.workspace = true
-# Phase 5C-1: the update check's one-shot GitHub request (blocking, run on the
+# The update check's one-shot GitHub request (blocking, run on the
 # blocking pool) and the https check for release links; `ureq` reuses the
 # rustls/ring and webpki-roots versions already in the lock. The activity route
 # runs pg_cancel_backend/pg_terminate_backend, so `sqlx` is a normal dependency.
@@ -47,5 +47,5 @@ sqlx.workspace = true
 [dev-dependencies]
 russh.workspace = true
 tower.workspace = true
-# Phase 5C-3: gzip bodies in the compression tests
+# gzip bodies in the compression tests
 flate2 = "1.1.11"

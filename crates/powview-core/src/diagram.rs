@@ -1,10 +1,8 @@
 //! Schema diagram data.
 //!
-//! Port of `src/server/diagram.server.ts`. The reference reads the whole
-//! diagram in exactly two catalog queries: relations (capped at
-//! `DIAGRAM_TABLE_LIMIT + 1` by name) with their columns, then the foreign keys
-//! whose source table is one of the returned tables. Layout stays in the
-//! frontend.
+//! The reference reads the whole diagram in exactly two catalog queries: relations (capped at
+//! `DIAGRAM_TABLE_LIMIT + 1` by name) with their columns, then the foreign keys whose source table
+//! is one of the returned tables. Layout stays in the frontend.
 
 use std::collections::HashMap;
 

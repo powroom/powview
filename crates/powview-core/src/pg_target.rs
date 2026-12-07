@@ -1,11 +1,7 @@
 //! Where a PostgreSQL client program connects for one connection.
 //!
-//! Port of `src/server/pg-target.server.ts` and of the `DumpTarget`,
-//! `conninfo` and `pgClientEnv` section of `src/server/dump.server.ts` (the
-//! two TypeScript interfaces are structurally identical, so Rust keeps one
-//! struct). This is the single place that turns a stored connection into
-//! host, port and user, so features such as an SSH tunnel only change
-//! [`pg_target`].
+//! This is the single place that turns a stored connection into host, port and user, so features
+//! such as an SSH tunnel only change [`pg_target`].
 
 use std::collections::HashMap;
 

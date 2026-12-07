@@ -1,13 +1,11 @@
 //! The AI access audit log.
 //!
-//! Port of `src/server/audit.server.ts`. One JSON line per agent query is
-//! appended to `$POWVIEW_DATA_DIR/audit.jsonl` (mode 0600). When the file
-//! reaches 5 MB it is moved to `audit.1.jsonl`, replacing the previous
-//! rotation. Reads return the newest entries first and skip lines that do not
-//! parse.
+//! One JSON line per agent query is appended to `$POWVIEW_DATA_DIR/audit.jsonl` (mode 0600). When
+//! the file reaches 5 MB it is moved to `audit.1.jsonl`, replacing the previous rotation. Reads
+//! return the newest entries first and skip lines that do not parse.
 //!
-//! Writes go through one queue so a rotation never races an append. A failed
-//! write is logged and never fails the query it describes.
+//! Writes go through one queue so a rotation never races an append. A failed write is logged and
+//! never fails the query it describes.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

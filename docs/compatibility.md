@@ -1,11 +1,10 @@
-# Rust rewrite: Phase 0 spikes
+# Compatibility probes
 
-Phase 0 builds the Rust workspace skeleton and answers the three compatibility
-questions the rewrite depends on. No TypeScript file was changed; everything new
+The initial Rust workspace answered the three compatibility
+questions the implementation depends on. No TypeScript file was changed; everything new
 lives under [`crates/`](../crates/) or in this document.
 
 - Reference implementation: pow/view 0.1.11, Bun 1.4.4 (as in the `Dockerfile`).
-- Branch: `rust-rewrite`.
 - Toolchain: rustc 1.95.0 (2026-04-14), cargo 1.95.0.
 - Demo PostgreSQL: `demo/docker-compose.yml`, PostgreSQL 17.12 (Alpine).
 - SSH fixture: PostgreSQL 17 Alpine behind an Alpine 3.22 OpenSSH server.
@@ -15,7 +14,7 @@ lives under [`crates/`](../crates/) or in this document.
 | Spike | Verdict | Summary |
 | --- | --- | --- |
 | A. argon2id hashes | **yes** | Bun's argon2id PHC strings verify with `argon2` 0.6.0 without a migration. |
-| B. lossless text rows | **yes, with an open decision** | `sqlx::raw_sql` returns every value as PostgreSQL's text, byte-for-byte equal to `rawTypes`. Prepared statements return binary, so parameterized queries need a decision in Phase 1. |
+| B. lossless text rows | **yes, with an open decision** | `sqlx::raw_sql` returns every value as PostgreSQL's text, byte-for-byte equal to `rawTypes`. Prepared statements return binary, so parameterized queries need a decision in the core implementation. |
 | C. SSH direct-tcpip | **yes** | russh 0.65.4 reaches PostgreSQL through an SSH channel; `Handler::check_server_key` is the host-key callback and its SHA-256 fingerprint matches OpenSSH's. |
 
 ---
@@ -76,7 +75,7 @@ lock because nothing uses it yet.
 | --- | --- | --- |
 | axum | 0.8.9 | HTTP router, default features |
 | tokio | 1.54.1 | `full` (includes `process` for pg_dump/psql jobs) |
-| tower-http | 0.7.1 | `trace`; gzip compression is added in the phase that ports `compressResponse` |
+| tower-http | 0.7.1 | `trace`; gzip compression is added in the HTTP layer |
 | sqlx | 0.9.1 | `default-features = false`, `postgres`, `runtime-tokio`, `tls-rustls` |
 | sqlx-postgres | 0.9.1 | resolved driver |
 | serde | 1.0.229 | `derive` (required by utoipa/serde_json) |
@@ -84,9 +83,9 @@ lock because nothing uses it yet.
 | argon2 | 0.6.0 | password-hash PHC verification |
 | password-hash | 0.6.1 | resolved by argon2 |
 | phc | 0.6.1 | PHC string parser, re-exported by password-hash |
-| aes-gcm | 0.11.1 | pinned for Phase 1; already in the lock via russh's crypto stack |
-| hmac | 0.13.0 | pinned for Phase 1; already in the lock via russh's crypto stack |
-| sha2 | 0.11.3 | pinned for Phase 1; already in the lock via russh/ssh-key |
+| aes-gcm | 0.11.1 | pinned for the core; already in the lock via russh's crypto stack |
+| hmac | 0.13.0 | pinned for the core; already in the lock via russh's crypto stack |
+| sha2 | 0.11.3 | pinned for the core; already in the lock via russh/ssh-key |
 | russh | 0.65.4 | `default-features = false`, features `ring`, `rsa`, `flate2` |
 | ssh-key | 0.7.0-rc.12 | resolved by russh; fingerprints |
 | utoipa | 6.0.0 | OpenAPI 3.1 generation |
@@ -94,14 +93,14 @@ lock because nothing uses it yet.
 | clap | 4.6.10 | `derive`, `env` |
 | tracing | 0.1.44 | structured logs |
 | tracing-subscriber | 0.3.23 | `env-filter`; not in the original list, needed to install the subscriber |
-| rust-embed | 8.14.0 | pinned for the SPA in Phase 1; not activated yet |
+| rust-embed | 8.14.0 | pinned for the SPA; not activated in the probe |
 | tower | 0.5.3 | dev-dependency, `util` for router tests |
 | http-body-util | 0.1.5 | dev-dependency, test body collection |
 
 Notes on deliberate choices:
 
 - `sqlx` runs with `default-features = false`: `any`, `macros`, `migrate` and
-  `json` are not needed in Phase 0, and the rewrite uses runtime-checked queries.
+  `json` are not needed in the probe, and the rewrite uses runtime-checked queries.
 - `russh` requires either `ring` or `aws-lc-rs`. `ring` matches sqlx's rustls
   backend and avoids a second crypto implementation (`aws-lc-sys`); `rsa` and
   `flate2` keep RSA host/user keys and zlib working.
@@ -159,13 +158,13 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, PasswordError
 ```
 
 `Ok(false)` means wrong password (same as `Bun.password.verify`); a malformed
-stored hash is `PasswordError::InvalidHash`, which Phase 1 must surface as an
+stored hash is `PasswordError::InvalidHash`, which the core implementation must surface as an
 internal error rather than a failed sign-in.
 
 ### Limits
 
 - Only verification is proven. How the Rust side will **create** new hashes
-  (Bun's `m=65536,t=2,p=1` or argon2's defaults) is a Phase 1 decision. Changing
+  (Bun's `m=65536,t=2,p=1` or argon2's defaults) is a core implementation decision. Changing
   parameters does not break existing hashes: verification reads them from the
   stored string.
 - `argon2` was tested with the `default` feature set (`alloc`, `getrandom`,
@@ -256,7 +255,7 @@ The compared values include, for example:
 - composite `ROW('','','')` → `("","","")`; enum labels with spaces are quoted by
   the server exactly as PostgreSQL prints them.
 
-### The prepared-statement limit (decision needed for Phase 1)
+### The prepared-statement limit (decision for the core implementation)
 
 The same test file proves that SQLx's prepared path is binary:
 
@@ -285,7 +284,7 @@ Consequences for the port:
      fallback for custom types, or
   3. keep the parameterized read path on a driver that can request text results.
 - This is an architectural decision with a maintenance cost (a fork or a large
-  decoder), so Phase 0 stops here instead of inventing a workaround. Statements
+  decoder), so the probe stopped here instead of inventing a workaround. Statements
   without parameters (plain SELECTs, DDL, introspection) can already use
   `raw_sql`.
 
@@ -293,7 +292,7 @@ Write RPCs that do not return rows can use prepared statements and typed binds
 regardless; DML with `RETURNING` in the SQL editor goes through `readStatement`,
 so it is affected by the same gap as grid reads.
 
-### Review decision (orchestrator, Phase 1 input)
+### Review decision (input for the core implementation)
 
 Decided: **no sqlx fork, no binary→text renderer.**
 
@@ -420,12 +419,12 @@ like; a future tunnel manager should map it to the "host key changed" message in
 
 - Password authentication was tested. Key authentication (OpenSSH private key,
   encrypted or not, `authenticate_publickey` with `PrivateKeyWithHashAlg`) is a
-  Phase 1 port item and was not exercised.
+  core port item and was not exercised.
 - The fixture uses a plain ED25519 host key, not a host certificate. For
   certificates `check_server_key` receives `PublicKeyOrCertificate::Certificate`;
   the fingerprint above uses the certificate's public key.
 - Compression, keepalive loss handling, idle tunnel shutdown and host-key
-  persistence were not ported in Phase 0.
+  persistence were not ported in the probe.
 
 ---
 
@@ -439,7 +438,7 @@ docker stop powview-demo        # only if it was not already running
 ## What was not verified
 
 - No Rust implementation of the 58 RPC functions, sessions/API tokens, config
-  loading, compression, static assets or the SPA. Phase 0 is skeleton + spikes.
+  loading, compression, static assets or the SPA. The probe was skeleton + spikes.
 - Parameterized queries returning PG text (the open decision in Spike B).
 - SSH key authentication, host certificates and host-key persistence (Spike C).
 - TLS modes (`disable`/`require`/`verify-full`) and SSH tunnels to real

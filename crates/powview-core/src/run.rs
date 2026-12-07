@@ -1,9 +1,8 @@
 //! Primitives shared by the dump and restore runners.
 //!
-//! The TypeScript runners pass an `AbortSignal` and register each child
-//! process for the exit hook. Here [`CancelFlag`] is the cancellable signal
-//! and [`ProcessKiller`] is the exit-hook handle; both are job-agnostic, so a
-//! later task can wire them into the job store. [`which`] locates the
+//! The TypeScript runners pass an `AbortSignal` and register each child process for the exit hook.
+//! Here [`CancelFlag`] is the cancellable signal and [`ProcessKiller`] is the exit-hook handle;
+//! both are job-agnostic, so a later task can wire them into the job store. [`which`] locates the
 //! PostgreSQL client programs, like `Bun.which`.
 
 use std::path::{Path, PathBuf};

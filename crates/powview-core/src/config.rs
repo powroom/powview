@@ -1,36 +1,27 @@
-//! Environment configuration, ported from the TypeScript reference.
+//! Environment configuration.
 //!
-//! Every function here is pure: the caller reads the environment variable and
-//! passes its value, so the semantics can be tested without touching process
-//! state. The variables and their reference locations are:
+//! Every function here is pure: the caller reads the environment variable and passes its value, so
+//! the semantics can be tested without touching process state. The variables and their owners are:
 //!
-//! | Variable | Reference |
+//! | Variable | Owner |
 //! | --- | --- |
-//! | `PORT` | `src/lib/port.ts`, `server.ts` |
-//! | `HOST` | `server.ts` |
-//! | `POWVIEW_ALLOWED_HOSTS` | `server.ts` |
-//! | `POWVIEW_MAX_IMPORT_MB` | `src/lib/server-options.ts`, `import-csv.server.ts` |
-//! | `POWVIEW_MAX_RESTORE_MB` | `src/lib/server-options.ts`, `restore.server.ts` |
-//! | `POWVIEW_SESSION_DAYS` | `src/server/auth.server.ts` |
+//! | `PORT`, `HOST`, `POWVIEW_ALLOWED_HOSTS` | server listener |
+//! | `POWVIEW_MAX_IMPORT_MB` | CSV import |
+//! | `POWVIEW_MAX_RESTORE_MB` | restore |
+//! | `POWVIEW_SESSION_DAYS` | sessions |
+//! | `POWVIEW_CONFIG`, `POWVIEW_CONNECTIONS` | config and store |
+//! | `POWVIEW_PG_DUMP`, `POWVIEW_PG_BIN` | dump and restore |
+//! | `POWVIEW_MAX_JOBS`, `POWVIEW_JOB_RETENTION_HOURS` | jobs |
+//! | `POWVIEW_SECURE_COOKIES`, `POWVIEW_TRUST_PROXY` | HTTP utilities |
+//! | `POWVIEW_INSTALL`, `POWVIEW_UPDATE_CHECK`, `POWVIEW_UPDATE_URL` | update check |
 //!
-//! Auth-domain values (`POWVIEW_AUTH`, `POWVIEW_ADMIN_*`, `POWVIEW_SECRET`)
-//! are parsed by their behavior owners (`auth`, `session`, `secret`) instead
-//! of here, so each rule has exactly one implementation.
-//! | `POWVIEW_CONFIG` | `src/server/config.server.ts` |
-//! | `POWVIEW_CONNECTIONS` | `src/server/store.server.ts` |
-//! | `POWVIEW_PG_DUMP` | `src/server/dump.server.ts` |
-//! | `POWVIEW_PG_BIN` | `src/server/restore.server.ts` |
-//! | `POWVIEW_MAX_JOBS` | `src/server/jobs.server.ts` |
-//! | `POWVIEW_JOB_RETENTION_HOURS` | `src/server/jobs.server.ts` |
-//! | `POWVIEW_SECURE_COOKIES` | `src/server/http/util.server.ts` |
-//! | `POWVIEW_TRUST_PROXY` | `src/server/http/util.server.ts` |
-//! | `POWVIEW_INSTALL` | `src/server/update-check.server.ts` |
-//! | `POWVIEW_UPDATE_CHECK` | `src/server/update-check.server.ts` |
-//! | `POWVIEW_UPDATE_URL` | `src/server/update-check.server.ts` |
+//! Auth-domain values (`POWVIEW_AUTH`, `POWVIEW_ADMIN_*`, `POWVIEW_SECRET`) are parsed by their
+//! behavior owners (`auth`, `session`, `secret`) instead of here, so each rule has exactly one
+//! implementation.
 //!
-//! `POWVIEW_DATA_DIR` lives in [`crate::dirs`]. The CLI-only `POWVIEW_URL` and
-//! `POWVIEW_TOKEN` are not read by the server (`src/`), and the test harness
-//! variable `POWVIEW_HTTP_ISOLATED` is not configuration.
+//! `POWVIEW_DATA_DIR` lives in [`crate::dirs`]. The CLI-only `POWVIEW_URL` and `POWVIEW_TOKEN` are
+//! not read by the server, and the test harness variable `POWVIEW_HTTP_ISOLATED` is not
+//! configuration.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -446,7 +437,7 @@ fn split_connection_seed(entry: &str) -> Option<(String, &str)> {
 /// inputs it saturates to infinity, which every caller treats as "use the
 /// default" or "too large".
 ///
-/// Public since Phase 5D-2 (visibility only): the restore upload's
+/// Public so the restore upload route can
 /// `Content-Length` check is `Number(header)` in the reference and reuses this
 /// exact parse.
 pub fn js_number(value: &str) -> f64 {

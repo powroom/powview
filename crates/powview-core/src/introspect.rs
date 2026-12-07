@@ -1,17 +1,12 @@
 //! Catalog introspection and generated DDL.
 //!
-//! Port of `src/server/introspect.server.ts` (catalog reads and object
-//! definitions) and the read-only parts of `src/server/database-admin.server.ts`
-//! that live in that module (`listDatabases`, `listRoles`, `serverVersionNum`,
-//! `getDatabaseCreateOptions`). DDL that changes a database belongs to a
-//! different task.
+//! DDL that changes a database belongs to a different task.
 //!
-//! Every query is the reference's query. The values are bound with the extended
-//! protocol and decoded to the shape the frontend expects; dynamic result sets
-//! are not used here because all catalog queries have known shapes. Identifiers
-//! that appear in generated DDL are quoted with [`crate::literal::quote_ident`],
-//! exactly like `quoteIdent` in the reference. The only values interpolated into
-//! a query string are internal constants (`NOT_EXTENSION_MEMBER`), never user
+//! Every query is the reference's query. The values are bound with the extended protocol and
+//! decoded to the shape the frontend expects; dynamic result sets are not used here because all
+//! catalog queries have known shapes. Identifiers that appear in generated DDL are quoted with
+//! [`crate::literal::quote_ident`], exactly like `quoteIdent` in the reference. The only values
+//! interpolated into a query string are internal constants (`NOT_EXTENSION_MEMBER`), never user
 //! input.
 
 use std::collections::HashSet;

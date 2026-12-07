@@ -1,9 +1,7 @@
 //! Pure SSH tunnel helpers: no sockets, no files, no store.
 //!
-//! Port of `src/server/ssh-settings.ts`: the fingerprint format, the tunnel
-//! cache key, merging saved settings with what a client sent, and the safe view
-//! clients get. Reading environment variables is left to the caller, so every
-//! function here stays deterministic and testable.
+//! Reading environment variables is left to the caller, so every function here stays deterministic
+//! and testable.
 
 use base64::Engine;
 use serde::Serialize;
@@ -343,7 +341,7 @@ mod tests {
 
     #[test]
     fn fingerprints_match_the_reference() {
-        // Oracles from the Bun implementation (see the Phase 0 spike pattern).
+        // Oracles from the reference implementation (see the protocol probe).
         assert_eq!(
             format_host_key_fingerprint(
                 "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"

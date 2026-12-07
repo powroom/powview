@@ -1,4 +1,4 @@
-//! In-process checks of the Phase 5D-1 `/api/v1` operations.
+//! In-process checks of the the `/api/v1` operations.
 //!
 //! Every test points the connection store and the audit log at its own temp
 //! data folder through `POWVIEW_DATA_DIR`. The variable is process-global, so

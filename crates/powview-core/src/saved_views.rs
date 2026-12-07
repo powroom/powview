@@ -1,36 +1,31 @@
 //! Saved table views.
 //!
-//! Port of `src/server/saved-views.server.ts`. A view stores the filters,
-//! sort, raw SQL condition, search text and hidden columns of one table of one
-//! connection and database under a name. At most 50 views belong to a table
-//! and names are unique per table, ignoring case. All views live in
-//! `saved-views.json` in the data directory:
+//! A view stores the filters, sort, raw SQL condition, search text and hidden columns of one table
+//! of one connection and database under a name. At most 50 views belong to a table and names are
+//! unique per table, ignoring case. All views live in `saved-views.json` in the data directory:
 //!
 //! ```json
 //! { "version": 1, "views": [ { "id": "...", "name": "...", ... } ] }
 //! ```
 //!
-//! A missing or blank file is an empty list. A file that cannot be parsed is
-//! reported and never overwritten, so a typo cannot wipe the saved views.
-//! The text is read and decoded like `Bun.file(...).text()` (invalid UTF-8
-//! becomes replacement characters) and parsed by [`parse_file`]; writes go
-//! through the shared atomic [`crate::json_file::write_json_file`].
+//! A missing or blank file is an empty list. A file that cannot be parsed is reported and never
+//! overwritten, so a typo cannot wipe the saved views. The text is read and decoded like
+//! `Bun.file(...).text()` (invalid UTF-8 becomes replacement characters) and parsed by
+//! [`parse_file`]; writes go through the shared atomic [`crate::json_file::write_json_file`].
 //!
-//! The functions that end in `_in` take an explicit data directory; the
-//! wrappers without the suffix resolve [`crate::dirs::data_dir()`], like the
-//! reference's `dataDir()`. Writes are serialized through one process-wide
-//! mutex, matching the reference's promise chain, so two quick saves cannot
-//! lose each other's change. Ids come from [`crate::saved_queries::new_id`],
-//! exactly like the reference imports `newId` from the saved-query module.
+//! The functions that end in `_in` take an explicit data directory; the wrappers without the suffix
+//! resolve [`crate::dirs::data_dir()`], like the reference's `dataDir()`. Writes are serialized
+//! through one process-wide mutex, matching the reference's promise chain, so two quick saves
+//! cannot lose each other's change. Ids come from [`crate::saved_queries::new_id`], exactly like
+//! the reference imports `newId` from the saved-query module.
 //!
-//! Accepted divergences, all only reachable by hand-editing the file: unknown
-//! keys are dropped when the file is rewritten (typed parse, like
-//! `connections.json`), a record that does not match the shape is reported as
-//! an unexpected format instead of failing later with a JavaScript type error,
-//! and the case-insensitive sorting uses lower-case code-point order instead of
-//! ICU `localeCompare(..., { sensitivity: 'base' })`. The two orders differ
-//! only for names that differ solely in accents or punctuation at the compared
-//! position; the reference's own order depends on the runtime's ICU data.
+//! Accepted divergences, all only reachable by hand-editing the file: unknown keys are dropped when
+//! the file is rewritten (typed parse, like `connections.json`), a record that does not match the
+//! shape is reported as an unexpected format instead of failing later with a JavaScript type error,
+//! and the case-insensitive sorting uses lower-case code-point order instead of ICU
+//! `localeCompare(..., { sensitivity: 'base' })`. The two orders differ only for names that differ
+//! solely in accents or punctuation at the compared position; the reference's own order depends on
+//! the runtime's ICU data.
 
 use std::collections::HashSet;
 use std::io::ErrorKind;

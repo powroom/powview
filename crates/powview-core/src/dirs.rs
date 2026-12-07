@@ -1,9 +1,7 @@
 //! Data directory resolution.
 //!
-//! Port of `dataDir()` in `src/server/store.server.ts`: everything pow/view
-//! keeps on disk lives in `$POWVIEW_DATA_DIR`, else in `./.data`. The
-//! environment is read on every call so tests can point it elsewhere, exactly
-//! like the reference.
+//! The environment is read on every call so tests can point it elsewhere, exactly like the
+//! reference.
 
 use std::path::PathBuf;
 

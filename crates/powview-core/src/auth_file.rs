@@ -1,8 +1,6 @@
 //! The `auth.json` model and its persistence.
 //!
-//! Port of the types and the `parseAuthFile`/`persist` pair in
-//! `src/server/auth.server.ts`. The file lives in the data directory, is mode
-//! 0600 and has this shape:
+//! The file lives in the data directory, is mode 0600 and has this shape:
 //!
 //! ```json
 //! {
@@ -14,10 +12,10 @@
 //! }
 //! ```
 //!
-//! `version` is not part of the reference's validation schema: whatever a file
-//! contains is ignored and the value is always written back as `1`. A missing
-//! `admin` is only allowed as `null`, never as an absent key, and the same goes
-//! for a token's `expiresAt`; `lastUsedAt` may be absent but not `null`.
+//! `version` is not part of the reference's validation schema: whatever a file contains is ignored
+//! and the value is always written back as `1`. A missing `admin` is only allowed as `null`, never
+//! as an absent key, and the same goes for a token's `expiresAt`; `lastUsedAt` may be absent but
+//! not `null`.
 
 use std::path::{Path, PathBuf};
 

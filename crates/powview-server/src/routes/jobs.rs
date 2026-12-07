@@ -232,7 +232,7 @@ fn method_not_allowed(allow: &str) -> ApiError {
 /// A job this process created keeps its object-literal insertion order: an
 /// export appends `startedAt` before `bytes`, a restore appends `bytes` before
 /// `startedAt`. A job loaded from `meta.json` is rebuilt by the reference's
-/// schema, so it follows the schema's fixed order instead (phase 4D's
+/// schema, so it follows the schema's fixed order instead (the job
 /// documented key-order divergence for stored records). `log` is included
 /// only when the job has one.
 pub(crate) fn job_json(job: &Job, with_log: bool, from_disk: bool) -> Value {

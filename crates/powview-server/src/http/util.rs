@@ -366,8 +366,6 @@ pub fn empty_response(status: axum::http::StatusCode) -> axum::response::Respons
     response
 }
 
-// --- Phase 5D-2 ---
-
 /// Every decoded query-string pair of a URI, in order, like
 /// `new URL(url).searchParams`.
 ///

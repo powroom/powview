@@ -1,11 +1,8 @@
 //! PostgreSQL and network errors shaped like the reference.
 //!
-//! Port of `pgErrorInfo`, `toError` and the network helpers in
-//! `src/server/pool.server.ts`, shared by every layer that talks to a
-//! database: pools and tunnels, the SQL execution path, introspection and the
-//! import. There is exactly one mapping from driver errors to [`PgErrorInfo`];
-//! callers that know the TCP target pass it so refused and timed-out
-//! connections name the host and port like node-postgres does.
+//! There is exactly one mapping from driver errors to [`PgErrorInfo`]; callers that know the TCP
+//! target pass it so refused and timed-out connections name the host and port like node-postgres
+//! does.
 
 use serde::Serialize;
 use sqlx::postgres::{PgDatabaseError, PgErrorPosition, PgSeverity};

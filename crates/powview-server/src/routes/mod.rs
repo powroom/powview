@@ -1,6 +1,6 @@
 //! Route modules.
 //!
-//! # Convention for the following phases
+//! # Convention for route modules
 //!
 //! One module per route group. Each module exposes exactly one
 //! `pub fn router() -> Router<ApiState>` whose routes already carry their full
@@ -43,7 +43,6 @@ pub mod health;
 pub mod openapi;
 pub mod v1;
 
-// --- Phase 5C-1 ---
 pub mod activity;
 pub mod audit;
 pub mod connections;
@@ -53,10 +52,8 @@ pub mod tokens;
 pub mod update;
 pub(crate) mod zod;
 
-// --- Phase 11A ---
 pub(crate) mod input;
 
-// --- Phase 5C-3 ---
 pub mod apply;
 pub mod data_common;
 pub mod explain;
@@ -65,11 +62,9 @@ pub mod import;
 pub mod query;
 pub mod validate;
 
-// --- Phase 5D-2 ---
 pub mod jobs;
 pub mod transfer;
 
-// --- Phase 5E ---
 pub mod databases;
 pub mod explorer;
 pub mod mcp;

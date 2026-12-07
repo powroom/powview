@@ -1,9 +1,8 @@
 //! Connection models shared by the store and the server.
 //!
-//! Port of the connection types in `src/lib/types.ts`. The JSON names are the
-//! ones written to `connections.json`: camelCase fields, enum variants as the
-//! strings the reference uses, and optional fields left out when absent.
-//! Deserialization ignores unknown keys, like the reference's schema helper.
+//! The JSON names are the ones written to `connections.json`: camelCase fields, enum variants as
+//! the strings the reference uses, and optional fields left out when absent. Deserialization
+//! ignores unknown keys, like the reference's schema helper.
 
 use serde::Deserialize;
 use serde::Serialize;

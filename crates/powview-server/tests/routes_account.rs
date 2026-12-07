@@ -1,4 +1,4 @@
-//! Phase 5C-1 in-process router tests: the account, token, connection,
+//! In-process router tests for the account,: the account, token, connection,
 //! activity, audit, health and update routes.
 //!
 //! The byte fixtures (`CONNECTIONS_LIST_BEFORE`, ...) were produced by calling
@@ -7,14 +7,14 @@
 //! deterministic. Live PostgreSQL tests run only with
 //! `POWVIEW_TEST_DATABASE_URL` and create no database objects.
 
-mod phase5c1_common;
+mod routes_support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::http::{Method, StatusCode, header};
 use axum::routing::get;
-use phase5c1_common::*;
+use routes_support::*;
 use serde_json::{Value, json};
 use sqlx::Connection;
 
@@ -491,7 +491,7 @@ async fn every_private_route_requires_a_principal() {
 }
 
 #[tokio::test]
-async fn openapi_lists_every_phase_path() {
+async fn openapi_lists_every_route_path() {
     let _guard = ENV_LOCK.lock().await;
     let env = EnvDir::new("openapi");
     let state = state(&env.dir).await;

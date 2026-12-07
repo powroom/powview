@@ -1,8 +1,8 @@
 //! The OpenAPI document for `/api/v1`.
 //!
-//! Every mounted handler is listed in `paths(...)`; the schemas in
-//! `components(...)` are the response bodies. Add a handler here when its route
-//! module is merged into [`crate::build_router`].
+//! Every mounted handler is listed in `paths(...)`; the schemas in `components(...)` are the
+//! response bodies. Add a handler here when its route module is merged into
+//! [`crate::build_router`].
 
 use utoipa::OpenApi;
 
@@ -26,7 +26,6 @@ use crate::routes::health::Health;
         crate::routes::health::healthz,
         crate::routes::auth::auth_state,
         crate::routes::auth::reset_password,
-        // --- Phase 5C-1 ---
         crate::routes::session::session_state,
         crate::routes::session::login,
         crate::routes::session::setup,
@@ -49,7 +48,6 @@ use crate::routes::health::Health;
         crate::routes::db_health::health,
         crate::routes::audit::list,
         crate::routes::update::info,
-        // --- Phase 5C-3 ---
         crate::routes::query::query,
         crate::routes::query::cancel_request,
         crate::routes::grid::rows_request,
@@ -57,7 +55,6 @@ use crate::routes::health::Health;
         crate::routes::apply::handle,
         crate::routes::explain::handle,
         crate::routes::import::handle,
-        // --- Phase 5E ---
         crate::routes::databases::list,
         crate::routes::databases::create_options,
         crate::routes::databases::server_info,
@@ -101,7 +98,6 @@ use crate::routes::health::Health;
         ErrorDetail,
         PasswordReset,
         OkResponse,
-        // --- Phase 5C-1 ---
         crate::routes::session::Credentials,
         crate::routes::session::PasswordChange,
         crate::routes::tokens::CreateTokenBody,

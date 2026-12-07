@@ -1,11 +1,9 @@
 //! API tokens, the local key and what a credential may do.
 //!
-//! Port of the token half of `src/server/auth.server.ts` and the pure decision
-//! code of `src/server/access.server.ts`. Tokens are
-//! `powview_` + 32 base62 characters, stored only as the lowercase hex SHA-256
-//! of the complete token. The HTTP layer (headers, cookies, status codes) is a
-//! later phase; this module takes the already-extracted values and returns the
-//! same principal the reference would build.
+//! Tokens are `powview_` + 32 base62 characters, stored only as the lowercase hex SHA-256 of the
+//! complete token. The HTTP layer (headers, cookies, status codes) is a the request layer; this
+//! module takes the already-extracted values and returns the same principal the reference would
+//! build.
 
 use std::collections::HashSet;
 

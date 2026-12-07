@@ -1,4 +1,4 @@
-//! Phase 5E: MCP over HTTP.
+//! MCP over HTTP.
 //!
 //! Ports the `mcp.test.ts` coverage: transport and auth, the JSON-RPC
 //! protocol, tool behavior and the audit trail, plus a replay of every

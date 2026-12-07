@@ -1,17 +1,14 @@
 //! One PostgreSQL pool per connection and database.
 //!
-//! Port of `src/server/pool.server.ts`. Pools are cached by `connection id ::
-//! database` and replaced when their fingerprint changes: host, port, user,
-//! resolved password, SSL mode, read-only flag, the actual endpoint and the SSH
-//! settings. A changed password or a new tunnel local port therefore never
-//! reuses an old pool.
+//! Pools are cached by `connection id :: database` and replaced when their fingerprint changes:
+//! host, port, user, resolved password, SSL mode, read-only flag, the actual endpoint and the SSH
+//! settings. A changed password or a new tunnel local port therefore never reuses an old pool.
 //!
-//! Connection options mirror `clientConfig`: `application_name` is `powview`,
-//! a read-only connection starts with `-c default_transaction_read_only=on`,
-//! connecting times out after 10 seconds, and a pool holds at most five
-//! connections that close after 60 idle seconds. Through a tunnel the TCP
-//! address is the local endpoint while the TLS server name stays the real
-//! database host, using sqlx's `hostaddr` option (see the TLS SNI test).
+//! Connection options mirror `clientConfig`: `application_name` is `powview`, a read-only
+//! connection starts with `-c default_transaction_read_only=on`, connecting times out after 10
+//! seconds, and a pool holds at most five connections that close after 60 idle seconds. Through a
+//! tunnel the TCP address is the local endpoint while the TLS server name stays the real database
+//! host, using sqlx's `hostaddr` option (see the TLS SNI test).
 
 use std::net::IpAddr;
 use std::sync::Mutex;

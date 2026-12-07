@@ -1,8 +1,8 @@
-//! JavaScript string semantics shared by the ported modules.
+//! JavaScript string semantics shared by the API and CLI.
 //!
-//! Several reference behaviors depend on JavaScript's `String` model: `trim`
-//! removes a fixed whitespace set and `length` counts UTF-16 code units. They
-//! live here so every module trims and counts identically.
+//! Several reference behaviors depend on JavaScript's `String` model: `trim` removes a fixed
+//! whitespace set and `length` counts UTF-16 code units. They live here so every module trims and
+//! counts identically.
 
 /// Trims exactly the characters JavaScript's `trim()` removes.
 pub fn javascript_trim(value: &str) -> &str {
@@ -63,7 +63,14 @@ mod tests {
         assert_eq!(javascript_trim(" admin "), "admin");
         // U+FEFF trims, U+0085 does not.
         assert_eq!(javascript_trim("﻿admin﻿"), "admin");
-        assert_eq!(javascript_trim("admin"), "admin");
+        assert_eq!(
+            javascript_trim(
+                "
+admin"
+            ),
+            "
+admin"
+        );
         assert_eq!(javascript_trim_start("  admin  "), "admin  ");
         assert_eq!(javascript_trim_end("  admin  "), "  admin");
     }

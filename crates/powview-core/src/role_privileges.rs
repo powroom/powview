@@ -1,18 +1,14 @@
-//! What a role may do: database switches (`CONNECT`, `CREATE`, `TEMPORARY`) and
-//! schema levels (`none`, `read`, `write`).
+//! What a role may do: database switches (`CONNECT`, `CREATE`, `TEMPORARY`) and schema levels
+//! (`none`, `read`, `write`).
 //!
-//! Port of `src/server/role-privileges.server.ts` and the role-privilege part of
-//! `src/lib/ddl.ts` (`rolePrivilegesSql`, `schemaAccessLevel`,
-//! `SchemaAccessCounts`). The client sends a draft, never SQL: this module reads
-//! the current state from the catalog itself and builds the statements with
-//! [`crate::literal::quote_ident`]. Only explicit grants count, and `PUBLIC` is
-//! reported apart.
+//! The client sends a draft, never SQL: this module reads the current state from the catalog itself
+//! and builds the statements with [`crate::literal::quote_ident`]. Only explicit grants count, and
+//! `PUBLIC` is reported apart.
 //!
-//! Functions take a pool for the database that is open in the app: schema
-//! levels are read from it and the transaction runs in it. The database
-//! switches read identically from any database (`pg_database` is cluster-wide).
-//! The runner, the result shape and the refusal are shared with the database
-//! changes ([`crate::db_admin`]), like the reference shares them.
+//! Functions take a pool for the database that is open in the app: schema levels are read from it
+//! and the transaction runs in it. The database switches read identically from any database
+//! (`pg_database` is cluster-wide). The runner, the result shape and the refusal are shared with
+//! the database changes ([`crate::db_admin`]), like the reference shares them.
 
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::types::Oid;

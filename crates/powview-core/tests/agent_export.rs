@@ -1,4 +1,4 @@
-//! PostgreSQL integration tests for Phase 4C (agent queries, table export).
+//! PostgreSQL integration tests for agent queries and table export.
 //!
 //! Set `POWVIEW_TEST_DATABASE_URL` to a disposable database:
 //!
@@ -7,7 +7,7 @@
 //!   -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=shop \
 //!   postgres:17-alpine
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55454/shop \
-//!   cargo test -p powview-core --test phase4_agent_export
+//!   cargo test -p powview-core --test agent_export
 //! ```
 //!
 //! Every test uses its own `p4c_*` schema (dropped before and after, so reruns

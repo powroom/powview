@@ -1,21 +1,15 @@
 //! SCRAM-SHA-256 password verifiers.
 //!
-//! Port of `src/server/scram.server.ts`. pow/view computes the verifier itself
-//! so a plain-text password never reaches PostgreSQL: PostgreSQL 10 and newer
-//! store a value that already has the `SCRAM-SHA-256$...` shape as is.
-//!
-//! The password is NFKC-normalized before PBKDF2, which is what PostgreSQL's
-//! SASLprep does for ordinary text. PBKDF2-HMAC-SHA256 uses the reference's
-//! parameters (4096 iterations, 32-byte key, 16-byte random salt), and the
-//! verifier is formatted exactly like the reference:
+//! PBKDF2-HMAC-SHA256 uses the reference's parameters (4096 iterations, 32-byte key, 16-byte random
+//! salt), and the verifier is formatted exactly like the reference:
 //!
 //! ```text
 //! SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>
 //! ```
 //!
 //! where the three variable parts are standard base64 (with padding), matching
-//! `Buffer#toString('base64')`. The pinned vectors in the tests were produced
-//! by the TypeScript implementation under Bun 1.4.4.
+//! `Buffer#toString('base64')`. The pinned vectors in the tests were produced by the TypeScript
+//! implementation under Bun 1.4.4.
 
 use base64::Engine as _;
 use hmac::{Hmac, KeyInit as _, Mac as _};

@@ -1,30 +1,24 @@
 //! SQL editor execution: scripts, statements, offsets, errors and cancellation.
 //!
-//! Port of `src/server/execute.server.ts` (`executeSql`, `readOnlyViolation`)
-//! and the statement helpers it uses from `src/lib/sql.ts`
-//! (`splitStatements`, `firstKeyword`). Result rows are read with
-//! [`crate::rows`] through `sqlx::raw_sql`, so values keep the exact text
+//! Result rows are read with [`crate::rows`] through `sqlx::raw_sql`, so values keep the exact text
 //! PostgreSQL printed (see `docs/rust-spikes.md`, "Review decision").
 //!
-//! Dynamic result sets go through the simple protocol, which cannot take bind
-//! parameters. The SQL editor has always sent user text and bound no values;
-//! its statements are therefore executed verbatim with
-//! [`sqlx::AssertSqlSafe`]. Values built by pow/view itself are always encoded
-//! with [`crate::literal`], never formatted into SQL.
+//! Dynamic result sets go through the simple protocol, which cannot take bind parameters. The SQL
+//! editor has always sent user text and bound no values; its statements are therefore executed
+//! verbatim with [`sqlx::AssertSqlSafe`]. Values built by pow/view itself are always encoded with
+//! [`crate::literal`], never formatted into SQL.
 //!
 //! # Known gaps of sqlx 0.9.1
 //!
 //! - PostgreSQL notices are decoded by the driver only to be logged through
-//!   `tracing` (target `sqlx::postgres::notice`). There is no per-connection
-//!   callback, so [`ExecuteResult::notices`] stays empty. This is reported,
-//!   not hidden: implementing it needs a driver change or a tracing hook that
-//!   cannot be scoped to one execution.
+//! `tracing` (target `sqlx::postgres::notice`). There is no per-connection callback, so
+//! [`ExecuteResult::notices`] stays empty. This is reported, not hidden: implementing it needs a
+//! driver change or a tracing hook that cannot be scoped to one execution.
 //! - The driver keeps only the affected-row count of a command tag, not the
-//!   tag text. [`StatementResult::command`] therefore comes from the leading
-//!   keyword, exactly the reference's own fallback, and a command whose tag
-//!   differs from its leading keyword (for example `CREATE TABLE AS`, whose
-//!   tag is `SELECT n`) shows that keyword instead. [`StatementResult::row_count`]
-//!   uses the tag rule for the commands that carry a count.
+//! tag text. [`StatementResult::command`] therefore comes from the leading keyword, exactly the
+//! reference's own fallback, and a command whose tag differs from its leading keyword (for example
+//! `CREATE TABLE AS`, whose tag is `SELECT n`) shows that keyword instead.
+//! [`StatementResult::row_count`] uses the tag rule for the commands that carry a count.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};

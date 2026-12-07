@@ -1,17 +1,13 @@
 //! Atomic JSON file IO for the data directory.
 //!
-//! Port of `src/server/json-file.server.ts`: reads validate and name the file
-//! (never its contents); writes go to `<file>.<pid>.tmp` with mode 0600 and
-//! are renamed over the target, so a crash never leaves a half-written file.
-//! Parent directories are created with mode 0700. Like the reference, there is
-//! no `fsync`: durability is rename atomicity.
+//! Parent directories are created with mode 0700. Like the reference, there is no `fsync`:
+//! durability is rename atomicity.
 //!
-//! The reference serializes all writes through one process-wide promise chain.
-//! These functions are synchronous and each call is atomic; layers above
-//! serialize concurrent writes to the same file with their own mutex.
-//! Per-file locking keeps the guarantee and lets different files write in
-//! parallel. File modes below are unix-only; other platforms keep the OS
-//! default, which matches the reference's node `mode` semantics there.
+//! The reference serializes all writes through one process-wide promise chain. These functions are
+//! synchronous and each call is atomic; layers above serialize concurrent writes to the same file
+//! with their own mutex. Per-file locking keeps the guarantee and lets different files write in
+//! parallel. File modes below are unix-only; other platforms keep the OS default, which matches the
+//! reference's node `mode` semantics there.
 
 use std::path::Path;
 

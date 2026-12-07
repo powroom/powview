@@ -5,7 +5,7 @@
 //! [`powview_core::health::get_database_health`]; this module validates the
 //! target and resolves the connection's pool.
 //!
-//! `routes/health.rs` is the liveness probe (`GET /healthz`) from Phase 5 A, so
+//! `routes/health.rs` is the liveness probe (`GET /healthz`), so
 //! this group lives in its own module.
 //!
 //! Path: `GET /api/database-health?connectionId=&database=`.

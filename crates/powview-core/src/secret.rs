@@ -1,14 +1,13 @@
 //! Encryption for saved connection passwords (AES-256-GCM).
 //!
-//! Port of `src/server/secret.server.ts`. The key comes from `POWVIEW_SECRET`
-//! when it is set, otherwise from `encryption.key` in the data folder (created
-//! on first use). The stored form is
-//! `enc:v1:<base64 iv, 12 bytes>:<base64 ciphertext followed by the 16-byte tag>`.
+//! The key comes from `POWVIEW_SECRET` when it is set, otherwise from `encryption.key` in the data
+//! folder (created on first use). The stored form is `enc:v1:<base64 iv, 12 bytes>:<base64
+//! ciphertext followed by the 16-byte tag>`.
 //!
-//! The reference checks `POWVIEW_SECRET` and the key file on every encryption
-//! and decryption, so these functions do too. They take the secret and data
-//! folder as arguments internally so tests never have to touch the process
-//! environment; the public wrappers read the same environment as the reference.
+//! The reference checks `POWVIEW_SECRET` and the key file on every encryption and decryption, so
+//! these functions do too. They take the secret and data folder as arguments internally so tests
+//! never have to touch the process environment; the public wrappers read the same environment as
+//! the reference.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

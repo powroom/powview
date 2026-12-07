@@ -1,11 +1,9 @@
 //! Running queries and backend listing.
 //!
-//! Port of the read half of `src/server/activity.server.ts`. Cancelling and
-//! terminating backends belongs to another task; this module only lists.
+//! Cancelling and terminating backends belongs to another task; this module only lists.
 //!
-//! The reference returns `Date` values through `toISOString()`. The query
-//! selects the same ISO-8601 text directly, and leaves the duration arithmetic
-//! to PostgreSQL exactly as the reference does.
+//! The reference returns `Date` values through `toISOString()`. The query selects the same ISO-8601
+//! text directly, and leaves the duration arithmetic to PostgreSQL exactly as the reference does.
 
 use serde::Serialize;
 use sqlx::{PgPool, Row};

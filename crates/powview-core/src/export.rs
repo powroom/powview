@@ -1,25 +1,18 @@
 //! Whole-table export: row encoders and the streaming core.
 //!
-//! Port of the pure parts of `src/server/export.server.ts` (`ExportTarget`,
-//! the `csv`/`json`/`ndjson`/`sql` encoders, `rowObject`, `exportFileName`),
-//! `src/lib/export.ts` (`csvEscape`, `jsonValue`, `sqlValue`, `uniqueNames`),
-//! `src/lib/table-export.ts` (`TableExportFormat`) and the `cellToText` half
-//! of `src/lib/format.ts`. The HTTP handler (authentication, query parsing,
-//! `Response` streaming) stays with the HTTP phase.
+//! The HTTP handler (authentication, query parsing, `Response` streaming) stays with the HTTP
+//! layer.
 //!
-//! What was already ported is reused, not re-ported: [`Cell`] from
-//! [`crate::rows`], [`ValueKind`] from [`crate::pg_types`],
-//! [`quote_literal`]/[`qualified_name`] from [`crate::literal`] (whose new
-//! [`display_ident`] covers the SQL column list), the view query from
-//! [`crate::data`], and the cursor SQL builders from [`crate::cursor`].
+//! The existing pieces are reused: [`Cell`] from [`crate::rows`], [`ValueKind`]
+//! from [`crate::pg_types`], [`quote_literal`]/[`qualified_name`] from [`crate::literal`] (whose
+//! new [`display_ident`] covers the SQL column list), the view query from [`crate::data`], and the
+//! cursor SQL builders from [`crate::cursor`].
 //!
-//! [`export_table`] streams cursor batches into a generic async writer without
-//! ever holding the table in memory. It drives `DECLARE`/`FETCH`/`CLOSE`
-//! itself instead of using [`crate::cursor::read_in_batches`], because an
-//! async write cannot cross that helper's synchronous batch callback; the
-//! transaction handling mirrors `streamTable` exactly (one `READ ONLY`
-//! transaction, no statement timeout, the first batch read before the first
-//! byte is written).
+//! [`export_table`] streams cursor batches into a generic async writer without ever holding the
+//! table in memory. It drives `DECLARE`/`FETCH`/`CLOSE` itself instead of using
+//! [`crate::cursor::read_in_batches`], because an async write cannot cross that helper's
+//! synchronous batch callback; the transaction handling mirrors `streamTable` exactly (one `READ
+//! ONLY` transaction, no statement timeout, the first batch read before the first byte is written).
 
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool, raw_sql};

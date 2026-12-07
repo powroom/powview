@@ -1,4 +1,4 @@
-//! In-process checks of the Phase 5D-2 routes: the jobs panel, the database
+//! In-process checks of the job and transfer routes: the jobs panel, the database
 //! export job, the restore upload and the table export.
 //!
 //! Every server uses its own temp data dir. Tests that read the process

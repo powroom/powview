@@ -1,16 +1,13 @@
 //! Grid edits: transactional cell `INSERT` / `UPDATE` / `DELETE`.
 //!
-//! Port of `applyChanges` and its helpers (`relationShape`, `usesCtid`,
-//! `changeStatements`, `keyCondition`, `assertOne`, `InvalidViewError`) from
-//! `src/server/data.server.ts`. The reference binds values with the extended
-//! protocol; the port emits them with [`crate::literal`] because dynamic SQL
-//! goes through the simple protocol. The statements are equivalent: a text
-//! literal is coerced by PostgreSQL exactly like an unknown-typed text bind
+//! The reference binds values with the extended protocol; the port emits them with
+//! [`crate::literal`] because dynamic SQL goes through the simple protocol. The statements are
+//! equivalent: a text literal is coerced by PostgreSQL exactly like an unknown-typed text bind
 //! parameter, and booleans use the `bool` literal.
 //!
-//! Rows are identified the reference's way: a primary key when the relation
-//! has one, `ctid` for an ordinary table without one. Everything runs in one
-//! transaction; a failure rolls all changes back.
+//! Rows are identified the reference's way: a primary key when the relation has one, `ctid` for an
+//! ordinary table without one. Everything runs in one transaction; a failure rolls all changes
+//! back.
 
 use std::marker::PhantomData;
 

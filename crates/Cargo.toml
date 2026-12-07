@@ -1,8 +1,8 @@
 # Rust workspace for the pow/view rewrite.
 #
-# Phase 0: the workspace root lives in `crates/` on purpose. The TypeScript
+# The workspace root lives in `crates/` on purpose; the TypeScript
 # implementation stays at the repository root until the rewrite replaces it.
-# Versions are pinned to the releases verified on docs.rs during Phase 0; see
+# Versions are pinned to releases checked on docs.rs; see
 # docs/rust-spikes.md for the compatibility evidence behind them.
 [workspace]
 members = ["powview-core", "powview-server"]
@@ -28,7 +28,7 @@ utoipa = "6.0.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 
-# Streaming gzip for restore uploads (Phase 4 B). Version checked on docs.rs;
+# Streaming gzip for restore uploads. Version checked on docs.rs;
 # the tokio bridge plus gzip only, backed by flate2 like russh above.
 async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
 
@@ -45,7 +45,7 @@ argon2 = "0.6.0"
 aes-gcm = "0.11.1"
 hmac = "0.13.0"
 sha2 = "0.11.3"
-# SCRAM-SHA-256 verifiers (Phase 3 B): PBKDF2 under HMAC-SHA256, and NFKC.
+# SCRAM-SHA-256 verifiers: PBKDF2 under HMAC-SHA256, and NFKC.
 # Both versions were checked on docs.rs and already resolved in Cargo.lock.
 pbkdf2 = "0.13.0"
 unicode-normalization = "0.1.26"
@@ -64,7 +64,7 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
-# CLI HTTP client (Phase 5 B). The reference CLI talks to a running server over
+# CLI HTTP client. The reference CLI talks to a running server over
 # fetch, so the Rust port needs a client. reqwest 0.13.5 was checked on docs.rs;
 # it uses the rustls ring provider, like sqlx and russh above, so the binary
 # keeps one TLS stack. tokio-util streams uploads; chrono stamps backup names;
@@ -85,7 +85,7 @@ chrono = { version = "0.4.45", default-features = false, features = [
 ] }
 rpassword = "7.5.5"
 
-# Static assets (used from Phase 1 on)
+# Static assets
 rust-embed = "8.14.0"
 
 [profile.release]

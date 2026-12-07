@@ -79,8 +79,6 @@ pub async fn authenticate_parts(
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
 
-// --- Phase 5D-2 ---
-
 /// Resolves a principal that must be a signed-in user (a session, the local
 /// key, or the auth-off local user), for the jobs, backup and restore routes.
 ///
@@ -107,8 +105,6 @@ pub async fn require_user(
     }
     Ok(principal)
 }
-
-// --- Phase 11A ---
 
 /// The browser-session gate shared by the REST route groups.
 ///

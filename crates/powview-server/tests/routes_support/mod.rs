@@ -1,4 +1,4 @@
-//! Shared helpers for the Phase 5C-1 route tests.
+//! Shared helpers for the browser route tests.
 //!
 //! Every test runs in its own data directory and takes [`ENV_LOCK`] first: the
 //! store, audit log and secret modules read `POWVIEW_DATA_DIR` from the

@@ -7,7 +7,7 @@
 //! docker run -d --name p3a-pg -p 127.0.0.1:55443:5432 \
 //!   -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=shop postgres:17-alpine
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55443/shop \
-//!   cargo test -p powview-core --test phase3_db_admin
+//!   cargo test -p powview-core --test db_admin
 //! ```
 //!
 //! Without the variable every test returns early. Object names carry the
@@ -68,7 +68,7 @@ fn connection(url: &Url) -> ConnectionConfig {
     store_password(url.password());
     ConnectionConfig {
         id: "p3a-test".to_owned(),
-        name: "Phase 3 A".to_owned(),
+        name: "db admin test".to_owned(),
         color: ConnectionColor::Blue,
         host: url.host_str().expect("the URL has a host").to_owned(),
         port: url.port().unwrap_or(5432),
@@ -405,7 +405,7 @@ async fn create_database_builds_the_options_and_rejects_invalid_drafts() {
         connection_limit: Some(3),
         is_template: false,
         oid: None,
-        comment: Some("Created by the Phase 3 A test".to_owned()),
+        comment: Some("Created by the db admin test".to_owned()),
         settings: vec![
             setting("work_mem", "32MB"),
             setting("search_path", "public"),
@@ -423,7 +423,7 @@ async fn create_database_builds_the_options_and_rejects_invalid_drafts() {
                 quote_ident(&created)
             ),
             format!(
-                "COMMENT ON DATABASE {} IS 'Created by the Phase 3 A test'",
+                "COMMENT ON DATABASE {} IS 'Created by the db admin test'",
                 quote_ident(&created)
             ),
             format!(
@@ -442,10 +442,7 @@ async fn create_database_builds_the_options_and_rejects_invalid_drafts() {
         .expect("the created database exists");
     assert_eq!(row.connection_limit, Some(3));
     assert!(row.allow_connections);
-    assert_eq!(
-        row.comment.as_deref(),
-        Some("Created by the Phase 3 A test")
-    );
+    assert_eq!(row.comment.as_deref(), Some("Created by the db admin test"));
     let settings = database_settings(&pool, &created).await;
     assert!(
         settings.contains(&"work_mem=32MB".to_owned()),

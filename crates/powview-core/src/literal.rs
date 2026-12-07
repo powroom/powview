@@ -1,31 +1,28 @@
 //! SQL literals for the simple-protocol query path.
 //!
-//! Phase 1 runs dynamic result sets through `sqlx::raw_sql`, which cannot take
-//! bind parameters. The grid builder in `src/server/data.server.ts` needs the
-//! same values inlined. This module is the only place that turns values into
-//! SQL text, so every rule can be tested adversarially.
+//! Dynamic result sets run through `sqlx::raw_sql`, which cannot take bind parameters. The grid
+//! builder in `src/server/data.server.ts` needs the same values inlined. This module is the only
+//! place that turns values into SQL text, so every rule can be tested adversarially.
 //!
-//! Identifier quoting is a direct port of `quoteIdent` in `src/lib/sql.ts`:
-//! always double quotes, embedded quotes doubled. Strings are always
-//! dollar-quoted; the tag is chosen so that it cannot occur in the value. That
-//! keeps backslashes (the `standard_conforming_strings` setting), quotes,
+//! Identifier quoting is a direct port of `quoteIdent` in `src/lib/sql.ts`: always double quotes,
+//! embedded quotes doubled. Strings are always dollar-quoted; the tag is chosen so that it cannot
+//! occur in the value. That keeps backslashes (the `standard_conforming_strings` setting), quotes,
 //! newlines and unicode exactly as they are, with no escape processing.
 //!
-//! The grid filters (`buildWhere` in `src/server/data.server.ts`) need these
-//! literal kinds:
+//! The grid filters (`buildWhere` in `src/server/data.server.ts`) need these literal kinds:
 //!
 //! - identifiers: schema, table, filter column, sort column, search columns;
 //! - text: every filter value and the LIKE pattern of `contains`,
-//!   `not_contains`, `starts_with`, `ends_with` and the search box;
+//! `not_contains`, `starts_with`, `ends_with` and the search box;
 //! - text arrays: the `in` operator (`col::text = ANY($1::text[])`);
 //! - integers: `LIMIT` and `OFFSET` (page size and page);
 //! - booleans and NULL: row edit values and primary keys use `Cell`, which is
-//!   `string | boolean | null` (the SQL editor does not; it passes user SQL).
+//! `string | boolean | null` (the SQL editor does not; it passes user SQL).
 //!
-//! Dates and timestamps are not special: the reference sends every filter
-//! value as a text parameter, so a date filter is a text literal that
-//! PostgreSQL coerces to the column type. The `where` fragment is user-written
-//! SQL and is inserted verbatim by the query builder, not encoded here.
+//! Dates and timestamps are not special: the reference sends every filter value as a text
+//! parameter, so a date filter is a text literal that PostgreSQL coerces to the column type. The
+//! `where` fragment is user-written SQL and is inserted verbatim by the query builder, not encoded
+//! here.
 
 /// A value cannot be written as a SQL literal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

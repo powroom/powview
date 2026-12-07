@@ -1,4 +1,4 @@
-//! PostgreSQL integration tests for Phase 3 B (roles, privileges, SCRAM).
+//! PostgreSQL integration tests for roles, privileges and SCRAM.
 //!
 //! Set `POWVIEW_TEST_DATABASE_URL` (the container from the task brief listens on
 //! `127.0.0.1:55444`: `postgres://demo:demo@127.0.0.1:55444/shop`). The tests
@@ -124,7 +124,7 @@ async fn role_details(pool: &PgPool, name: &str) -> RoleInfo {
 fn connection(user: &str, read_only: bool) -> ConnectionConfig {
     ConnectionConfig {
         id: "p3b-test".to_owned(),
-        name: "Phase 3 B".to_owned(),
+        name: "roles test".to_owned(),
         color: ConnectionColor::Blue,
         host: "127.0.0.1".to_owned(),
         port: 5432,

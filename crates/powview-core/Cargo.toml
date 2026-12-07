@@ -13,7 +13,7 @@ argon2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# Auth files and sessions (Phase 1 C). Every version below was checked on
+# Auth files and sessions. Every version below was checked on
 # docs.rs before it was added; see docs/rust-spikes.md for the pinned base.
 base64 = "0.22.1"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
@@ -26,7 +26,7 @@ serde_path_to_error = "0.1.20"
 sqlx.workspace = true
 tokio.workspace = true
 
-# Store, YAML config and connection URLs (Phase 1 B). Every version below was
+# Store, YAML config and connection URLs. Every version below was
 # checked on docs.rs before it was added. `time` is deliberately absent:
 # timestamps use chrono, like the auth module.
 percent-encoding = "2.3.2"
@@ -37,12 +37,12 @@ tracing.workspace = true
 unicode-normalization.workspace = true
 url = "2.5.9"
 
-# Dump and restore (Phase 4 B): streaming gzip for restore uploads. Version
+# Dump and restore: streaming gzip for restore uploads. Version
 # checked on docs.rs; the tokio bridge plus gzip only, backed by flate2 like
 # russh above.
 async-compression.workspace = true
 
-# Table export (Phase 4 C): shortest float digits for the export's JavaScript
+# Table export: shortest float digits for the export's JavaScript
 # number formatting (ryu 1.0.23 is already pinned in Cargo.lock as a transitive
 # dependency).
 ryu = "1.0.23"

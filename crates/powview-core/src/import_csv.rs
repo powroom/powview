@@ -1,15 +1,14 @@
 //! CSV import into an existing table.
 //!
-//! Port of `src/server/import-csv.server.ts`. The request body is parsed with
-//! the reference's CSV state machine (RFC 4180 with its lenient edges), and
-//! rows go in as batched multi-row `INSERT`s inside one transaction: if any
-//! batch fails, the whole file is rolled back. The batch size follows the
-//! reference's bind-parameter budget (`MAX_PARAMS`); values are emitted with
-//! [`crate::literal`] because that path has no bind parameters.
+//! The request body is parsed with the reference's CSV state machine (RFC 4180 with its lenient
+//! edges), and rows go in as batched multi-row `INSERT`s inside one transaction: if any batch
+//! fails, the whole file is rolled back. The batch size follows the reference's bind-parameter
+//! budget (`MAX_PARAMS`); values are emitted with [`crate::literal`] because that path has no bind
+//! parameters.
 //!
-//! The caller owns the HTTP parts (authentication, origin, declared size) and
-//! reads the import limit with [`crate::config::import_limit_mb`]. Request
-//! parsing/schema validation (`parseImportParams`) belongs to the RPC layer.
+//! The caller owns the HTTP parts (authentication, origin, declared size) and reads the import
+//! limit with [`crate::config::import_limit_mb`]. Request parsing/schema validation
+//! (`parseImportParams`) belongs to the RPC layer.
 
 use std::collections::HashMap;
 

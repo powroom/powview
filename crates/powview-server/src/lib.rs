@@ -1,9 +1,8 @@
 //! HTTP surface of pow/view.
 //!
-//! The router is kept separate from `main` so integration tests can exercise it
-//! without binding a port. [`build_router`] merges the route groups and applies
-//! the shared state and middleware; see [`routes`] for the convention every
-//! following phase follows.
+//! The router is kept separate from `main` so integration tests can exercise it without binding a
+//! port. [`build_router`] merges the route groups and applies the shared state and middleware; see
+//! [`routes`] for the convention every route group follows.
 
 #![warn(missing_docs)]
 // Product code stays safe; the only `unsafe` blocks are environment helpers inside `#[cfg(test)]`.
@@ -26,14 +25,13 @@ pub use http::state::{ApiState, ConfigError, ServerConfig, ShutdownRegistry};
 ///
 /// Mounted today: `GET /healthz`, `GET /api/v1/openapi.json`, the `/api/v1`
 /// authentication gate, `/api/auth/*` and the static/SPA fallback. Following
-/// phases add a module under [`routes`] and one `.merge(...)` here.
+/// route groups add a module under [`routes`] and one `.merge(...)` here.
 pub fn build_router(state: ApiState) -> Router {
     let router = Router::new()
         .merge(routes::health::router())
         .merge(routes::openapi::router())
         .merge(routes::v1::router())
         .merge(routes::auth::router())
-        // --- Phase 5C-1 ---
         .merge(routes::session::router())
         .merge(routes::tokens::router())
         .merge(routes::connections::router())
@@ -41,16 +39,13 @@ pub fn build_router(state: ApiState) -> Router {
         .merge(routes::db_health::router())
         .merge(routes::audit::router())
         .merge(routes::update::router())
-        // --- Phase 5C-3 ---
         .merge(routes::query::router())
         .merge(routes::grid::router())
         .merge(routes::apply::router())
         .merge(routes::explain::router())
         .merge(routes::import::router())
-        // --- Phase 5D-2 ---
         .merge(routes::jobs::router())
         .merge(routes::transfer::router())
-        // --- Phase 5E ---
         .merge(routes::databases::router())
         .merge(routes::roles::router())
         .merge(routes::explorer::router())

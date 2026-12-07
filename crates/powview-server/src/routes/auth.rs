@@ -6,7 +6,7 @@
 //! reference, not REST; their old `/api/auth/{login,setup,logout,password}`
 //! paths return 404 there, and they return 404 here too. The service methods
 //! that back those flows live on [`crate::http::auth_store::AuthStore`] and are
-//! ready for the phase that ports the browser API.
+//! ready for the browser API routes.
 
 use axum::Router;
 use axum::body::Body;

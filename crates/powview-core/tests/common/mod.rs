@@ -1,4 +1,4 @@
-//! Shared helpers for the Phase 2 C integration tests.
+//! Shared helpers for the shared PostgreSQL integration tests.
 //!
 //! The tests need a real PostgreSQL server. Set
 //! `POWVIEW_TEST_DATABASE_URL` (the container from the task brief listens on

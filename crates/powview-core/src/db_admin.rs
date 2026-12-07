@@ -1,26 +1,19 @@
 //! Changing and dropping whole databases.
 //!
-//! Port of `src/server/database-admin.server.ts` and the database parts of
-//! `src/lib/ddl.ts` (`alterDatabaseSql`, `createDatabaseProblem`,
-//! `createDatabaseSql`, `dropDatabaseSql`, `nameProblem`,
-//! `settingNameProblem`, `settingsSql`). The client sends the wanted state,
-//! never SQL: this module reads the current state from the catalog and builds
-//! every statement itself.
+//! The client sends the wanted state, never SQL: this module reads the current state from the
+//! catalog and builds every statement itself.
 //!
-//! The statement builders are byte-compatible with the reference, including
-//! the order of the `CREATE DATABASE` options, the version gates that drop
-//! options a server cannot take, and `quoteLiteral`'s escape-string form for
-//! values containing a backslash. Identifiers use [`quote_ident`]; values use
-//! [`quote_literal`], the exact port of the reference's helper.
-//! Dollar-quoted literals ([`crate::literal::string_literal`]) are not used
-//! here because they would change the statement text the dialogs show and
-//! `DatabaseAdminResult.statements` returns.
+//! The statement builders are byte-compatible with the reference, including the order of the
+//! `CREATE DATABASE` options, the version gates that drop options a server cannot take, and
+//! `quoteLiteral`'s escape-string form for values containing a backslash. Identifiers use
+//! [`quote_ident`]; values use [`quote_literal`], the exact port of the reference's helper.
+//! Dollar-quoted literals ([`crate::literal::string_literal`]) are not used here because they would
+//! change the statement text the dialogs show and `DatabaseAdminResult.statements` returns.
 //!
-//! SQL errors are values (`DatabaseAdminResult`), while refusals and invalid
-//! input are [`DbAdminError::Message`], like the reference's `throw new
-//! Error(...)`. Driver errors that abort an operation (reading the catalog,
-//! opening a maintenance database, acquiring a client) are thrown too, exactly
-//! where the reference's helper functions throw.
+//! SQL errors are values (`DatabaseAdminResult`), while refusals and invalid input are
+//! [`DbAdminError::Message`], like the reference's `throw new Error(...)`. Driver errors that abort
+//! an operation (reading the catalog, opening a maintenance database, acquiring a client) are
+//! thrown too, exactly where the reference's helper functions throw.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

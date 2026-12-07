@@ -1,11 +1,11 @@
-//! Phase 5E: database admin, roles, explorer reads and saved views over HTTP.
+//! Database admin, roles, explorer reads and saved views over HTTP.
 //!
 //! In-process router tests (auth, routing, validation messages) run always;
 //! the live tests need `POWVIEW_TEST_DATABASE_URL` and a PostgreSQL server.
 //!
 //! ```text
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55473/shop \
-//!   cargo test -p powview-server --test phase5e_admin
+//!   cargo test -p powview-server --test routes_admin
 //! ```
 
 use std::path::{Path, PathBuf};

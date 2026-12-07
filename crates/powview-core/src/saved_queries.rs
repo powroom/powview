@@ -1,35 +1,31 @@
 //! Saved SQL queries.
 //!
-//! Port of `src/server/saved-queries.server.ts`. A saved query belongs to one
-//! connection or to every connection (`connectionId: null`), optionally notes
-//! the database it was written for, and keeps an SQL text of up to 1 MB. All
+//! A saved query belongs to one connection or to every connection (`connectionId: null`),
+//! optionally notes the database it was written for, and keeps an SQL text of up to 1 MB. All
 //! queries live in `saved-queries.json` in the data directory:
 //!
 //! ```json
 //! { "version": 1, "queries": [ { "id": "...", "name": "...", ... } ] }
 //! ```
 //!
-//! A missing or blank file is an empty list. A file that cannot be parsed is
-//! reported and never overwritten, so a typo cannot wipe the saved queries.
-//! The text is read and decoded like `Bun.file(...).text()` (invalid UTF-8
-//! becomes replacement characters) and parsed by [`parse_file`]; writes go
-//! through the shared atomic [`crate::json_file::write_json_file`].
+//! A missing or blank file is an empty list. A file that cannot be parsed is reported and never
+//! overwritten, so a typo cannot wipe the saved queries. The text is read and decoded like
+//! `Bun.file(...).text()` (invalid UTF-8 becomes replacement characters) and parsed by
+//! [`parse_file`]; writes go through the shared atomic [`crate::json_file::write_json_file`].
 //!
-//! The functions that end in `_in` take an explicit data directory; the
-//! wrappers without the suffix resolve [`crate::dirs::data_dir()`], like the
-//! reference's `dataDir()`. Reads see the file as it is on disk (the reference
-//! caches nothing either). Writes are serialized through one process-wide
-//! mutex, matching the reference's promise chain, so two quick saves cannot
-//! lose each other's change.
+//! The functions that end in `_in` take an explicit data directory; the wrappers without the suffix
+//! resolve [`crate::dirs::data_dir()`], like the reference's `dataDir()`. Reads see the file as it
+//! is on disk (the reference caches nothing either). Writes are serialized through one process-wide
+//! mutex, matching the reference's promise chain, so two quick saves cannot lose each other's
+//! change.
 //!
-//! Ids are 8 lower-case hex characters, the same shape as
-//! `crypto.randomUUID().slice(0, 8)` in the reference. Timestamps are ISO 8601
-//! UTC with milliseconds, the format `Date.prototype.toISOString` writes.
+//! Ids are 8 lower-case hex characters, the same shape as `crypto.randomUUID().slice(0, 8)` in the
+//! reference. Timestamps are ISO 8601 UTC with milliseconds, the format
+//! `Date.prototype.toISOString` writes.
 //!
-//! Accepted divergences, all only reachable by hand-editing the file: unknown
-//! keys are dropped when the file is rewritten (typed parse, like
-//! `connections.json`), and a record that does not match the shape is reported
-//! as an unexpected format instead of failing later with a JavaScript type
+//! Accepted divergences, all only reachable by hand-editing the file: unknown keys are dropped when
+//! the file is rewritten (typed parse, like `connections.json`), and a record that does not match
+//! the shape is reported as an unexpected format instead of failing later with a JavaScript type
 //! error.
 
 use std::cmp::Ordering;

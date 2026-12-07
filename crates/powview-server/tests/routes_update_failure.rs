@@ -1,14 +1,14 @@
 //! The update check's failure path. A separate test binary, because the check
 //! cache is process-wide (like the reference's module-level checker): the
-//! success test in `phase5c1.rs` already fills it.
+//! success test in `routes_account.rs` already fills it.
 
-mod phase5c1_common;
+mod routes_support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::http::{Method, StatusCode};
 use axum::routing::get;
-use phase5c1_common::*;
+use routes_support::*;
 
 #[tokio::test]
 async fn update_failure_is_cached_and_reports_no_release() {

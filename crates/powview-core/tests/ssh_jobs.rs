@@ -1,4 +1,4 @@
-//! Phase 6 verification: export and restore jobs through an SSH tunnel, live.
+//! Live export and restore jobs through an SSH tunnel.
 //!
 //! `pg_target` over a real SSH tunnel was never exercised live (see
 //! `docs/rust-rewrite-decisions.md`): the no-SSH path and the tunnel manager
@@ -24,7 +24,7 @@
 //! P6_SSH_ADDR=127.0.0.1:55475 P6_SSH_HOST_KEY="$FINGERPRINT" \
 //! P6_SSH_SSH_PASSWORD=spike-password P6_SSH_PG_PASSWORD=demo \
 //! POWVIEW_TEST_PG_BIN=/home/pow/.local/pg17-client/bin \
-//!   cargo test -p powview-core --test phase6_ssh_jobs -- --nocapture
+//!   cargo test -p powview-core --test ssh_jobs -- --nocapture
 //! ```
 //!
 //! Without the `P6_SSH_*` variables the test returns early, so the default

@@ -1,7 +1,7 @@
 //! PostgreSQL type names and value kinds.
 //!
-//! Port of `src/lib/pg-types.ts`, shared by result fields (which resolve by
-//! OID) and catalog columns (which read `pg_type` rows).
+//! Port of `src/lib/pg-types.ts`, shared by result fields (which resolve by OID) and catalog
+//! columns (which read `pg_type` rows).
 
 use serde::Serialize;
 

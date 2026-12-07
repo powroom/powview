@@ -1,16 +1,14 @@
 //! Queries run for AI agents (MCP, REST tokens) and for REST users.
 //!
-//! Port of `src/server/agent.server.ts`. The SQL is checked first, then run in
-//! a transaction that the database itself enforces: `READ ONLY` for reads, one
-//! normal transaction for writes. The keyword check is a fast, friendly first
+//! The SQL is checked first, then run in a transaction that the database itself enforces: `READ
+//! ONLY` for reads, one normal transaction for writes. The keyword check is a fast, friendly first
 //! line; the transaction mode is the real enforcement.
 //!
-//! Statement splitting and the first-keyword gate come from
-//! [`crate::execute`], row reading from [`crate::execute::read_statement`]
-//! (via `read_statement_rows`), and schema helpers from [`crate::introspect`].
-//! Like [`crate::data`] and [`crate::introspect`], this module takes an
-//! already-resolved [`sqlx::PgPool`]; resolving a connection id and database to
-//! a pool stays with the caller (the HTTP layer uses [`crate::pool`]).
+//! Statement splitting and the first-keyword gate come from [`crate::execute`], row reading from
+//! [`crate::execute::read_statement`] (via `read_statement_rows`), and schema helpers from
+//! [`crate::introspect`]. Like [`crate::data`] and [`crate::introspect`], this module takes an
+//! already-resolved [`sqlx::PgPool`]; resolving a connection id and database to a pool stays with
+//! the caller (the HTTP layer uses [`crate::pool`]).
 
 use std::time::Instant;
 

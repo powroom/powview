@@ -1,8 +1,7 @@
 //! Transport-independent parts of the jobs HTTP routes.
 //!
-//! Port of the pure helpers in `src/server/jobs-http.server.ts`. The axum
-//! handlers live in the HTTP phase; this module keeps the byte-range parsing
-//! and its exact edge cases ready for them.
+//! The axum handlers live in the HTTP layer; this module keeps the byte-range parsing and its exact
+//! edge cases ready for them.
 
 use crate::text::javascript_trim;
 

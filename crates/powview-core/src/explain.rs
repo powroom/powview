@@ -1,10 +1,8 @@
 //! `EXPLAIN (FORMAT JSON)` for one statement, like `explainSql`.
 //!
-//! Port of `src/server/execute.server.ts` (`explainSql`) and the pure helpers
-//! it exports (`isMissingParameters`, `unavailableReason`, `hasParameters`,
-//! `lockWaitMessage`). The plan is read through [`sqlx::raw_sql`], like every
-//! dynamic result set. Every EXPLAIN runs inside its own transaction and is
-//! rolled back, so `ANALYZE` measures real timings without keeping changes.
+//! The plan is read through [`sqlx::raw_sql`], like every dynamic result set. Every EXPLAIN runs
+//! inside its own transaction and is rolled back, so `ANALYZE` measures real timings without
+//! keeping changes.
 
 use std::time::Instant;
 

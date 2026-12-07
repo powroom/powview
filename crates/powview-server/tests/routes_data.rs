@@ -1,4 +1,4 @@
-//! Phase 5C-3 in-process router tests for the data routes.
+//! In-process router tests for the data routes.
 //!
 //! The live half needs a PostgreSQL server and returns early without
 //! `POWVIEW_TEST_DATABASE_URL`:
@@ -7,7 +7,7 @@
 //! docker run -d --name p5c3-pg -p 127.0.0.1:55465:5432 \
 //!   -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=shop postgres:17-alpine
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55465/shop \
-//!   cargo test -p powview-server --test phase5c3_data
+//!   cargo test -p powview-server --test routes_data
 //! ```
 //!
 //! Objects use a `p5c3_` prefix plus the process id and are dropped at the

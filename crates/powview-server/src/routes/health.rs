@@ -1,4 +1,4 @@
-//! The liveness probe. Not part of the TypeScript reference; Phase 0 added it
+//! The liveness probe. Not part of the TypeScript reference; it is used
 //! for containers, and it stays at `GET /healthz`.
 
 use axum::Json;

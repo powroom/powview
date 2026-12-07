@@ -1,4 +1,4 @@
-//! Phase 4 D job store tests: lifecycle, persistence, stop/kill, byte ranges,
+//! Job store tests: lifecycle, persistence, stop/kill, byte ranges,
 //! and live export → restore round trips.
 //!
 //! The live tests need PostgreSQL 17 and the pg 17 client tools:
@@ -10,7 +10,7 @@
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55460/shop \
 //! POWVIEW_TEST_PG_BIN=/home/pow/.local/pg17-client/bin \
 //! P4D_TEST_PG_PASSWORD=demo \
-//!   cargo test -p powview-core --test phase4_jobs
+//!   cargo test -p powview-core --test jobs
 //! ```
 //!
 //! Without `POWVIEW_TEST_DATABASE_URL` the round-trip tests return early, so

@@ -1,16 +1,13 @@
 //! The end of a child process's stderr, shared by the dump and restore runners.
 //!
-//! Port of `src/server/log-tail.server.ts`. A [`StderrTally`] collects stderr
-//! as it streams in: it counts error lines, keeps the end of the text for the
-//! log, and remembers the last line, which tells the UI what the tool is
-//! doing. The text is capped, so a tool that prints without end cannot grow
-//! it.
+//! A [`StderrTally`] collects stderr as it streams in: it counts error lines, keeps the end of the
+//! text for the log, and remembers the last line, which tells the UI what the tool is doing. The
+//! text is capped, so a tool that prints without end cannot grow it.
 //!
-//! Decoding matches the reference's `TextDecoder('utf-8')` in streaming mode:
-//! a chunk may end inside a multi-byte character (those bytes are held for the
-//! next chunk) and invalid bytes become U+FFFD, one per maximal invalid part.
-//! The mapping was checked against Node's `TextDecoder` and Rust's
-//! `String::from_utf8_lossy`, which agree on every probed vector.
+//! Decoding matches the reference's `TextDecoder('utf-8')` in streaming mode: a chunk may end
+//! inside a multi-byte character (those bytes are held for the next chunk) and invalid bytes become
+//! U+FFFD, one per maximal invalid part. The mapping was checked against Node's `TextDecoder` and
+//! Rust's `String::from_utf8_lossy`, which agree on every probed vector.
 
 use std::sync::{Arc, Mutex};
 

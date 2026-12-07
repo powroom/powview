@@ -1,22 +1,20 @@
 //! Who is calling, and what they may do with each connection.
 //!
-//! The `access.server.ts` surface. Users (the signed-in admin, or the local
-//! CLI) are trusted with the connection's own `readOnly` flag; agents (API
-//! tokens, MCP clients) are limited by scope, the connection's AI setting and
-//! `readOnly`.
+//! The access layer. Users (the signed-in admin, or the local CLI) are trusted with the
+//! connection's own `readOnly` flag; agents (API tokens, MCP clients) are limited by scope, the
+//! connection's AI setting and `readOnly`.
 //!
-//! The decision logic (principal, effective access, management rights and
-//! credential resolution) already lives in [`crate::token`], ported by an
-//! earlier phase; this module re-exports it instead of duplicating it. Only
-//! the header names are new here. Credential extraction from a `Request`
-//! stays with the HTTP phase.
+//! The decision logic (principal, effective access, management rights and credential resolution)
+//! already lives in [`crate::token`], provided by the auth module; this module re-exports it
+//! instead of duplicating it. Only the header names are new here. Credential extraction from a
+//! `Request` stays with the HTTP layer.
 
 pub use crate::token::{Access, Principal};
 
 /// The local-key header, like `LOCAL_KEY_HEADER`.
 pub const LOCAL_KEY_HEADER: &str = "x-powview-local-key";
 /// The MCP agent-scope header: `write` for a writing bridge, anything else
-/// (or absent) for read. Not exported by the reference, but the HTTP phase
+/// (or absent) for read. Not exported by the reference, but the HTTP layer
 /// needs the name to extract the value.
 pub const AGENT_SCOPE_HEADER: &str = "x-powview-agent-scope";
 

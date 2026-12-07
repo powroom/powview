@@ -189,7 +189,7 @@ struct EmbeddedAssets;
 ///
 /// The reference uses `Bun.hash` (wyhash); this is a deterministic 64-bit FNV
 /// hash, so the *format* matches (`"<lowercase hex>"`) but the value differs
-/// from the reference for the same bytes. Listed in the phase report.
+/// from the reference for the same bytes.
 pub fn etag_for(body: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in body {

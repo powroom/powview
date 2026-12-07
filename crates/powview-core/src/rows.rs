@@ -1,14 +1,13 @@
 //! Lossless text rows from PostgreSQL (the `rawTypes` equivalent).
 //!
-//! Dynamic result sets travel through the simple protocol (`sqlx::raw_sql`),
-//! which returns every value as the text PostgreSQL printed. This module maps
-//! those values to [`Cell`] exactly like `rawTypes` in
-//! `src/server/pool.server.ts`: text stays text, `bool` (OID 16) becomes a
-//! real boolean, NULL stays null.
+//! Dynamic result sets travel through the simple protocol (`sqlx::raw_sql`), which returns every
+//! value as the text PostgreSQL printed. This module maps those values to [`Cell`] exactly like
+//! `rawTypes` in `src/server/pool.server.ts`: text stays text, `bool` (OID 16) becomes a real
+//! boolean, NULL stays null.
 //!
-//! Values that arrive in binary format are an error, never silently read as
-//! text: `as_str` on binary numbers corrupts them (pinned by
-//! `prepared_statement_values_are_binary` in the Phase 0 spike).
+//! Values that arrive in binary format are an error, never silently read as text: `as_str` on
+//! binary numbers corrupts them (pinned by `prepared_statement_values_are_binary` in the protocol
+//! probe).
 
 use serde::Deserialize;
 use serde::Serialize;

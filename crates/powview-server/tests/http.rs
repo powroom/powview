@@ -1,4 +1,4 @@
-//! In-process checks of the Phase 5A router: middleware, the auth API, static
+//! In-process checks of the HTTP router: middleware, the auth API, static
 //! assets and the OpenAPI document. Every server uses its own temp data dir.
 
 use std::path::{Path, PathBuf};

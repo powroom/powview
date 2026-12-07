@@ -1,22 +1,17 @@
 //! Grid reads: filters, sorting, one page of rows and a row count.
 //!
-//! Port of `buildWhere`, `buildOrder`, `buildViewQuery`, `fetchRows`,
-//! `countRows` and their helpers (`usesCtid`, `checkColumns`) from
-//! `src/server/data.server.ts`. The relation catalog query is the Phase 2 C
-//! port in [`crate::apply`], reused so the grid and the edit path see exactly
-//! the same shape.
+//! The relation catalog query is the data layer port in [`crate::apply`], reused so the grid and
+//! the edit path see exactly the same shape.
 //!
-//! Filter and search values are written as dollar-quoted text literals
-//! ([`crate::literal`]) instead of bind parameters, because dynamic result
-//! sets go through the simple protocol (see `docs/rust-spikes.md`, "Review
-//! decision"). PostgreSQL coerces an unknown-typed text literal exactly like
-//! an unknown-typed text bind parameter, so comparisons, casts and errors are
+//! Filter and search values are written as dollar-quoted text literals ([`crate::literal`]) instead
+//! of bind parameters, because dynamic result sets go through the simple protocol (see
+//! `docs/rust-spikes.md`, "Review decision"). PostgreSQL coerces an unknown-typed text literal
+//! exactly like an unknown-typed text bind parameter, so comparisons, casts and errors are
 //! unchanged. Identifiers always go through [`quote_ident`].
 //!
-//! [`build_view_query`] is the SELECT shared by the grid and the export. The
-//! grid appends `LIMIT`/`OFFSET`; Phase 4's export streams the same text
-//! through [`crate::cursor::read_in_batches`], so both filter and sort
-//! identically.
+//! [`build_view_query`] is the SELECT shared by the grid and the export. The grid appends
+//! `LIMIT`/`OFFSET`; the table export streams the same text through
+//! [`crate::cursor::read_in_batches`], so both filter and sort identically.
 
 use std::time::Instant;
 
@@ -414,7 +409,7 @@ fn check_column(shape: &RelationShape, name: &str) -> Result<(), DataError> {
 /// Builds the SELECT behind a table view, like `buildViewQuery`.
 ///
 /// This is the shared query of the grid and the export. The grid appends
-/// `LIMIT`/`OFFSET`; Phase 4's export streams this exact text through
+/// `LIMIT`/`OFFSET`; the table export streams this exact text through
 /// [`crate::cursor::read_in_batches`], so filters, the raw WHERE fragment,
 /// search and sort are identical in both paths. Values are already encoded as
 /// text literals, so the returned text is complete (there are no binds).

@@ -1,17 +1,7 @@
-//! Foreign-key lookup: readable rows for a key column and labels for known
-//! key values.
+//! Foreign-key lookup: readable rows for a key column and labels for known key values.
 //!
-//! Port of `lookupReferences` / `referenceLabels` and their helpers
-//! (`referenceColumns`, `LABEL_NAMES`, `DETAIL_NAMES`, `escapeLike`) from
-//! `src/server/data.server.ts`.
-//!
-//! Both queries select only `::text` columns, the one narrow exception in
-//! `docs/rust-spikes.md` where the prepared protocol is allowed: a text value
-//! is byte-identical in the text and binary result formats.
-//! [`crate::rows::text_cells_of`] proves every column is `text` (OID 25) before
-//! reading it. `referenceLabels` builds its `text[]` with
-//! [`crate::literal::text_array_literal`], the simple-protocol equivalent of
-//! `ANY($1::text[])`.
+//! `referenceLabels` builds its `text[]` with [`crate::literal::text_array_literal`], the
+//! simple-protocol equivalent of `ANY($1::text[])`.
 
 use serde::Serialize;
 use sqlx::{AssertSqlSafe, PgPool, Row as _, raw_sql};

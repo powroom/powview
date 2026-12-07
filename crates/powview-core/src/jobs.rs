@@ -1,16 +1,13 @@
 //! Background backups and restores: the shared job records and the on-disk store.
 //!
-//! Port of `src/lib/jobs.ts` (the shared types, constants and helpers) and
-//! `src/server/jobs.server.ts` (the store). A job owns its child process and
-//! its files; closing the browser only stops watching it. Metadata lives in
-//! `$POWVIEW_DATA_DIR/jobs/<id>/meta.json`, so the jobs panel still lists a
-//! job after a reload and an existing data directory keeps working.
+//! A job owns its child process and its files; closing the browser only stops watching it. Metadata
+//! lives in `$POWVIEW_DATA_DIR/jobs/<id>/meta.json`, so the jobs panel still lists a job after a
+//! reload and an existing data directory keeps working.
 //!
-//! The store is polling based, like the reference: the HTTP phase lists and
-//! reads jobs instead of streaming progress over SSE. Writes of `meta.json`
-//! go through one serialized queue per store, like the reference's
-//! process-wide write chain, so an older snapshot can never land after a
-//! newer one.
+//! The store is polling based, like the reference: the HTTP routes list and reads jobs instead of
+//! streaming progress over SSE. Writes of `meta.json` go through one serialized queue per store,
+//! like the reference's process-wide write chain, so an older snapshot can never land after a newer
+//! one.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -459,7 +456,7 @@ pub struct JobStoreOptions {
     /// How many finished jobs are kept; default 50.
     pub keep: Option<usize>,
     /// The SSH tunnel cache, shared with the pool registry when the server
-    /// phase passes it; a private one otherwise.
+    /// HTTP layer passes it; a private one otherwise.
     pub tunnels: Option<Arc<TunnelManager>>,
 }
 
@@ -1850,7 +1847,7 @@ pub fn job_store() -> &'static JobStore {
 }
 
 /// The global `JOBS_STOP` hook: marks running jobs interrupted and asks their
-/// processes to stop, without waiting. The server phase calls it on SIGTERM.
+/// processes to stop, without waiting. The server shutdown calls it on SIGTERM.
 pub fn stop_jobs() {
     job_store().stop_sync();
 }

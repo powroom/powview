@@ -1,11 +1,10 @@
 //! Database export: runs `pg_dump` into a file owned by a background job.
 //!
-//! Port of the non-HTTP parts of `src/server/dump.server.ts` and of
-//! `src/lib/db-export.ts`. Arguments are always an array (never a shell
-//! string) and the password only ever travels in `PGPASSWORD`.
+//! Arguments are always an array (never a shell string) and the password only ever travels in
+//! `PGPASSWORD`.
 //!
-//! The API is job-agnostic: [`run_dump`] takes explicit hooks for progress,
-//! logging and cancellation instead of a job store.
+//! The API is job-agnostic: [`run_dump`] takes explicit hooks for progress, logging and
+//! cancellation instead of a job store.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -315,7 +314,7 @@ impl ExportParamsError {
         &self.message
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         "invalid_request"
     }
@@ -518,7 +517,7 @@ impl DumpError {
         }
     }
 
-    /// The error code the HTTP phase sends.
+    /// The error code the HTTP route sends.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Spawn { .. } => "pg_dump_failed",

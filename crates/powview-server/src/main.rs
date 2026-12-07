@@ -1,9 +1,8 @@
 //! Entry point of the pow/view server binary.
 //!
-//! The listener settings are the reference's: `HOST` (default `127.0.0.1`)
-//! and `PORT` (default 3333), also available as flags on the `serve`
-//! subcommand. Every other subcommand is the CLI port (`src/cli/**`), whose
-//! root command carries the reference's argument-parsing quirks; `serve` is
+//! The listener settings are the reference's: `HOST` (default `127.0.0.1`) and `PORT` (default
+//! 3333), also available as flags on the `serve` subcommand. Every other subcommand is the CLI port
+//! (`src/cli/**`), whose root command carries the reference's argument-parsing quirks; `serve` is
 //! added to that root as one more subcommand.
 
 use std::process::ExitCode;

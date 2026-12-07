@@ -1,6 +1,5 @@
 //! Browser session tokens.
 //!
-//! Port of `issueSession` and `verifySession` in `src/server/auth.server.ts`.
 //! A token is four dot-separated parts:
 //!
 //! ```text
@@ -8,16 +7,14 @@
 //! ```
 //!
 //! * `expiresMs` is decimal ASCII (`Date.now() + maxAgeSec * 1000` as a
-//!   JavaScript string);
+//! JavaScript string);
 //! * `sessionVersion` is the admin's `sessionVersion` as a decimal string;
 //! * `nonce` is 16 random bytes, base64url without padding;
 //! * `signature` is HMAC-SHA256 over `expiresMs.sessionVersion.nonce`, keyed
-//!   with the auth file's `secret` (standard base64), encoded base64url without
-//!   padding.
+//! with the auth file's `secret` (standard base64), encoded base64url without padding.
 //!
-//! The format and the HMAC were checked against Bun 1.4.4 (see the tests); a
-//! token therefore stays valid across a restart and across the TypeScript and
-//! Rust servers.
+//! The format and the HMAC were checked against Bun 1.4.4 (see the tests); a token therefore stays
+//! valid across a restart and across the TypeScript and Rust servers.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};

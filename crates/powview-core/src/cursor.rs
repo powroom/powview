@@ -1,13 +1,11 @@
 //! Read-only streaming with plain SQL cursors: `DECLARE` / `FETCH` / `CLOSE`.
 //!
-//! Port of `src/server/cursor.server.ts`. A cursor needs a transaction, so the
-//! helper opens one when the caller is not already inside one; a cursor that
-//! the caller opened a transaction for joins it. Results are read through
+//! A cursor needs a transaction, so the helper opens one when the caller is not already inside one;
+//! a cursor that the caller opened a transaction for joins it. Results are read through
 //! [`sqlx::raw_sql`], like every dynamic result set (see `docs/rust-spikes.md`).
 //!
-//! `CALL` and `readOnly` need the real `readyForQuery` transaction status,
-//! which sqlx does not expose; [`crate::execute`] tracks it and passes
-//! `in_transaction` here.
+//! `CALL` and `readOnly` need the real `readyForQuery` transaction status, which sqlx does not
+//! expose; [`crate::execute`] tracks it and passes `in_transaction` here.
 
 use sqlx::{
     AssertSqlSafe, Column as _, Executor as _, PgConnection, SqlSafeStr, Statement as _, raw_sql,

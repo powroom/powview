@@ -1,8 +1,7 @@
 //! Domain logic shared by the pow/view binaries.
 //!
-//! Phase 0 only contains the parts proven by the rewrite spikes. Everything
-//! here mirrors a behavior of the TypeScript reference implementation and is
-//! kept free of I/O so it can be tested directly.
+//! This crate contains the library layer. Everything here mirrors a behavior of the TypeScript
+//! reference implementation and is kept free of I/O so it can be tested directly.
 
 #![warn(missing_docs)]
 // Product code stays safe; the only `unsafe` blocks are environment helpers inside `#[cfg(test)]`.

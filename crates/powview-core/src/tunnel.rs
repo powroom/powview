@@ -1,16 +1,13 @@
 //! SSH tunnels for database connections.
 //!
-//! Port of `src/server/tunnel.server.ts`. A tunnel listens on an ephemeral
-//! `127.0.0.1` port and forwards each accepted socket to the configured
-//! database through an SSH `direct-tcpip` channel. One tunnel is kept per
-//! connection and identified by [`crate::ssh_settings::tunnel_key`], so changed
-//! settings start a new one.
+//! A tunnel listens on an ephemeral `127.0.0.1` port and forwards each accepted socket to the
+//! configured database through an SSH `direct-tcpip` channel. One tunnel is kept per connection and
+//! identified by [`crate::ssh_settings::tunnel_key`], so changed settings start a new one.
 //!
-//! The SSH session closes after [`TunnelTiming::idle`] without an active
-//! socket. The local port and the cache entry stay, and the next socket opens a
-//! new SSH session. A pinned host key is checked during key exchange; on first
-//! use the observed key is returned by [`TunnelManager::test_tunnel`] and saved
-//! for saved (non-managed) connections.
+//! The SSH session closes after [`TunnelTiming::idle`] without an active socket. The local port and
+//! the cache entry stay, and the next socket opens a new SSH session. A pinned host key is checked
+//! during key exchange; on first use the observed key is returned by [`TunnelManager::test_tunnel`]
+//! and saved for saved (non-managed) connections.
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;

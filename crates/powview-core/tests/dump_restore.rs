@@ -1,4 +1,4 @@
-//! Phase 4 B live tests: `pg_dump` into a file, upload, restore, verify.
+//! Live dump/restore tests: `pg_dump` into a file, upload, restore, verify.
 //!
 //! They need PostgreSQL 16 or 17 and pg 17 client tools. `pg_dump` 16
 //! refuses servers newer than itself (`aborting because of server version
@@ -12,7 +12,7 @@
 //!   -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=shop postgres:17-alpine
 //! POWVIEW_TEST_DATABASE_URL=postgres://demo:demo@127.0.0.1:55453/shop \
 //! POWVIEW_TEST_PG_BIN=/home/pow/.local/pg17-client/bin \
-//!   cargo test -p powview-core --test phase4_dump
+//!   cargo test -p powview-core --test dump_restore
 //! ```
 //!
 //! `POWVIEW_TEST_PG_BIN` names a directory with `pg_dump`, `psql` and
@@ -581,7 +581,7 @@ async fn target_predates_gate_reads_the_live_server() {
     }
     let password = test_url.password().unwrap_or("").to_owned();
     let created = store::create_connection(ConnectionInput {
-        name: "Phase 4 B".to_owned(),
+        name: "dump restore test".to_owned(),
         color: ConnectionColor::Blue,
         host: test_url.host_str().expect("host").to_owned(),
         port: test_url.port().unwrap_or(5432),
@@ -637,7 +637,7 @@ async fn target_predates_gate_reads_the_live_server() {
 
 #[tokio::test]
 async fn dump_multi_member_gzip_restores_every_member() {
-    // Phase 6 verification: a gzip file is a series of members (RFC 1952
+    // A gzip file is a series of members (RFC 1952
     // §2.2), and the reference's `createGunzip()` decodes them all. Without
     // `multiple_members` the upload stopped after the first member and the
     // later members' rows never landed.

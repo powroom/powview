@@ -1,11 +1,11 @@
-//! Phase 11A: the shared browser gate and the typed request DTOs.
+//! The shared browser gate and the typed request DTOs.
 //!
 //! These tests pin the two observable contracts of the refactor: a valid API
 //! token is still refused on every browser route group with the reference's 401
 //! body, and every converted route still answers an invalid body or query with
 //! the exact zod message. They run in process and need no PostgreSQL.
 
-#[path = "phase5c1_common/mod.rs"]
+#[path = "routes_support/mod.rs"]
 mod common;
 
 use axum::http::{Method, StatusCode};
@@ -19,7 +19,7 @@ use common::*;
 #[tokio::test]
 async fn every_browser_route_rejects_an_api_token() {
     let _guard = ENV_LOCK.lock().await;
-    let env = EnvDir::new("phase11a-token-gate");
+    let env = EnvDir::new("browser-auth-token-gate");
     let _admin = seed_admin(&env.dir).await;
     let state = state(&env.dir).await;
     let cookie = login(&state, "admin", PASSWORD).await;
@@ -191,7 +191,7 @@ async fn every_browser_route_rejects_an_api_token() {
 #[tokio::test]
 async fn typed_requests_keep_the_zod_messages() {
     let _guard = ENV_LOCK.lock().await;
-    let env = EnvDir::new("phase11a-messages");
+    let env = EnvDir::new("browser-auth-messages");
     let _admin = seed_admin(&env.dir).await;
     let state = state(&env.dir).await;
     let cookie = login(&state, "admin", PASSWORD).await;

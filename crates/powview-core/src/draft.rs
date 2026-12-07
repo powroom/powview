@@ -1,10 +1,8 @@
 //! The connection draft used by "Test connection".
 //!
-//! Port of `src/server/draft-connection.ts`. A draft is built from the saved
-//! connection (when editing) and the submitted input. Its secrets take the same
-//! form as a saved connection (sealed, never plain text), so the password
-//! resolver and the SSH tunnel read them unchanged. The draft is only tested,
-//! never saved.
+//! A draft is built from the saved connection (when editing) and the submitted input. Its secrets
+//! take the same form as a saved connection (sealed, never plain text), so the password resolver
+//! and the SSH tunnel read them unchanged. The draft is only tested, never saved.
 
 use crate::pool::{TestConnectionResult, client_config, test_connection};
 use crate::ssh_settings::{MergeError, merge_ssh_input};

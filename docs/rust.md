@@ -1,11 +1,11 @@
 # pow/view in Rust
 
-A port of the pow/view server and CLI to Rust. It speaks the same HTTP API
-and CLI surface as the TypeScript implementation, against the same data
-files, so the two are interchangeable behind one data directory. Scope and
-parity notes live in [rust-rewrite-decisions.md](rust-rewrite-decisions.md),
-sizes and timings in [rust-rewrite-metrics.md](rust-rewrite-metrics.md), and
-the early compatibility probes in [rust-spikes.md](rust-spikes.md).
+The Rust implementation of the pow/view server and CLI. It speaks the same
+HTTP API and CLI surface as the TypeScript implementation, against the same
+data files, so the two are interchangeable behind one data directory. Scope and
+parity notes live in [architecture.md](architecture.md),
+sizes and timings in [metrics.md](metrics.md), and
+the early compatibility probes in [compatibility.md](compatibility.md).
 
 The frontend is a plain Vite + React single-page app, served by the Rust
 binary; see [The web client](#the-web-client) for the build-then-serve steps.

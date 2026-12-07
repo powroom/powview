@@ -1,13 +1,12 @@
 //! Database health checks.
 //!
-//! Port of `src/server/health.server.ts`. Every query reads only PostgreSQL's
-//! statistics views; none scans a user table. When `pg_stat_statements` is not
-//! installed or not preloaded, the statements section reports that state and
-//! the other sections still load.
+//! Every query reads only PostgreSQL's statistics views; none scans a user table. When
+//! `pg_stat_statements` is not installed or not preloaded, the statements section reports that
+//! state and the other sections still load.
 //!
-//! Timestamps are selected as ISO-8601 text (`to_char(... AT TIME ZONE 'UTC',
-//! ...)`) because the reference converts node-postgres `Date` values with
-//! `toISOString()`. The text is byte-for-byte the same shape.
+//! Timestamps are selected as ISO-8601 text (`to_char(... AT TIME ZONE 'UTC', ...)`) because the
+//! reference converts node-postgres `Date` values with `toISOString()`. The text is byte-for-byte
+//! the same shape.
 
 use serde::Serialize;
 use sqlx::{PgPool, Row};

@@ -1,17 +1,13 @@
-//! The connection store: `connections.json` plus managed entries from
-//! `powview.yaml`.
+//! The connection store: `connections.json` plus managed entries from `powview.yaml`.
 //!
-//! Port of `src/server/store.server.ts` and the parts of
-//! `src/server/config.server.ts` it uses. Reads and writes go through
-//! [`crate::json_file`], so writes are atomic and files stay owner-only.
+//! Reads and writes go through [`crate::json_file`], so writes are atomic and files stay
+//! owner-only.
 //!
-//! The reference keeps the parsed file in module state and serializes writes
-//! through one promise chain. These functions are synchronous and read the file
-//! for every operation; the server layer serializes calls with its own lock.
-//! Atomic rename already prevents torn writes, and the reference only
-//! serialized writes (not read-modify-write), so this is not a behavior
-//! regression. The module cache itself is not ported: every call sees the file
-//! as it is on disk.
+//! The reference keeps the parsed file in module state and serializes writes through one promise
+//! chain. These functions are synchronous and read the file for every operation; the server layer
+//! serializes calls with its own lock. Atomic rename already prevents torn writes, and the
+//! reference only serialized writes (not read-modify-write), so this is not a behavior regression.
+//! There is no module cache: every call sees the file as it is on disk.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
