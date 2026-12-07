@@ -299,19 +299,6 @@ export function ComboboxEmpty({
   );
 }
 
-export function ComboboxRow({
-  className,
-  ...props
-}: ComboboxPrimitive.Row.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Row
-      className={className}
-      data-slot="combobox-row"
-      {...props}
-    />
-  );
-}
-
 export const ComboboxValue: typeof ComboboxPrimitive.Value =
   ComboboxPrimitive.Value;
 
@@ -341,22 +328,6 @@ export function ComboboxClear({
     <ComboboxPrimitive.Clear
       className={className}
       data-slot="combobox-clear"
-      {...props}
-    />
-  );
-}
-
-export function ComboboxStatus({
-  className,
-  ...props
-}: ComboboxPrimitive.Status.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Status
-      className={cn(
-        "px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0",
-        className,
-      )}
-      data-slot="combobox-status"
       {...props}
     />
   );
@@ -431,11 +402,5 @@ export function ComboboxChipRemove(
     </ComboboxPrimitive.ChipRemove>
   );
 }
-
-export const createComboboxItems: typeof ComboboxPrimitive.createItems =
-  ComboboxPrimitive.createItems;
-
-export const useComboboxFilter: typeof ComboboxPrimitive.useFilter =
-  ComboboxPrimitive.useFilter;
 
 export { ComboboxPrimitive };

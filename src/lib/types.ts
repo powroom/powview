@@ -8,7 +8,6 @@ export type ConnectionColor = (typeof CONNECTION_COLORS)[number]
 /** How AI agents (MCP, REST tokens) may use a connection. Users are not affected. */
 export type AiAccess = 'off' | 'read' | 'write'
 export type TokenScope = 'read' | 'write' | 'admin'
-export type Access = 'none' | 'read' | 'write'
 
 export type SshAuth = 'password' | 'key'
 
@@ -771,7 +770,6 @@ export interface StatementsHealth {
   }[]
 }
 
-export type StatementRow = StatementsHealth['rows'][number]
 
 /** The database-health dialog payload. */
 export interface DatabaseHealth {

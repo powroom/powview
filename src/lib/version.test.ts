@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { compareVersions, isNewer, isVersion } from './version'
+import { compareVersions, isNewer } from './version'
 
 describe('compareVersions', () => {
   test('orders x.y.z numbers, comparing each part as a number', () => {

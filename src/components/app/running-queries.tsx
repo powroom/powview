@@ -38,7 +38,7 @@ import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { useInView } from '@/hooks/use-in-view'
 import { useRetained } from '@/hooks/use-retained'
 import { activityQuery } from '@/lib/activity-queries'
-import { formatDuration } from '@/lib/format'
+import { formatDuration, oneLine } from '@/lib/format'
 import { connectionQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/lib/store'
@@ -448,10 +448,6 @@ function stateVariant(state: string | null): BadgeProps['variant'] {
 
 function isSlow(row: ActivityRow): boolean {
   return row.state === 'active' && (row.durationMs ?? 0) > SLOW_MS
-}
-
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
 }
 
 function formatDate(value: string | null): string {

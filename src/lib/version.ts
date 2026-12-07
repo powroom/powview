@@ -36,10 +36,6 @@ function parseVersion(text: string): ParsedVersion | null {
   return { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre: match[4] ?? '' }
 }
 
-export function isVersion(text: string): boolean {
-  return parseVersion(text) !== null
-}
-
 /**
  * -1, 0 or 1 when a is older, equal or newer than b. A prerelease is older than the same x.y.z
  * release. Two prereleases of the same x.y.z compare as text. Null when either one is not a version.

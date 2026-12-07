@@ -69,3 +69,7 @@ export function cellToText(value: Cell): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   return value
 }
+/** Collapse whitespace in a one-line preview (query text, error text). */
+export function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}

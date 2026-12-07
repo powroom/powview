@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { useInView } from '@/hooks/use-in-view'
-import { formatBytes, formatCount, formatDuration, timeAgo } from '@/lib/format'
+import { formatBytes, formatCount, formatDuration, oneLine, timeAgo } from '@/lib/format'
 import { healthQuery } from '@/lib/queries'
 import { qualifiedName } from '@/lib/sql'
 import { useAppStore } from '@/lib/store'
@@ -333,10 +333,6 @@ function percent(fraction: number): string {
 }
 
 /** The statement on one line; the full text stays in the title attribute. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------

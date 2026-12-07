@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  formatJobFormat,
   isActiveJob,
   isJobId,
   isTerminalJob,
   jobDurationMs,
-  jobTitle,
   JOB_STATUSES,
   type Job,
 } from './jobs'

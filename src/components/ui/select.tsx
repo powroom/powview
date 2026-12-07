@@ -226,22 +226,6 @@ export function SelectGroup(
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
-export function SelectLabel({
-  className,
-  ...props
-}: SelectPrimitive.Label.Props): React.ReactElement {
-  return (
-    <SelectPrimitive.Label
-      className={cn(
-        "not-in-data-[slot=field]:mb-2 inline-flex cursor-default items-center gap-2 font-medium text-base/4.5 text-foreground sm:text-sm/4",
-        className,
-      )}
-      data-slot="select-label"
-      {...props}
-    />
-  );
-}
-
 export function SelectGroupLabel(
   props: SelectPrimitive.GroupLabel.Props,
 ): React.ReactElement {
@@ -254,4 +238,4 @@ export function SelectGroupLabel(
   );
 }
 
-export { SelectPrimitive, SelectPopup as SelectContent };
+export { SelectPrimitive };

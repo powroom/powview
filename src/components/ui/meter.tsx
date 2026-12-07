@@ -25,19 +25,6 @@ export function Meter({
   );
 }
 
-export function MeterLabel({
-  className,
-  ...props
-}: MeterPrimitive.Label.Props): React.ReactElement {
-  return (
-    <MeterPrimitive.Label
-      className={cn("font-medium text-foreground text-sm", className)}
-      data-slot="meter-label"
-      {...props}
-    />
-  );
-}
-
 export function MeterTrack({
   className,
   ...props
@@ -59,19 +46,6 @@ export function MeterIndicator({
     <MeterPrimitive.Indicator
       className={cn("bg-primary transition-all duration-500", className)}
       data-slot="meter-indicator"
-      {...props}
-    />
-  );
-}
-
-export function MeterValue({
-  className,
-  ...props
-}: MeterPrimitive.Value.Props): React.ReactElement {
-  return (
-    <MeterPrimitive.Value
-      className={cn("text-foreground text-sm tabular-nums", className)}
-      data-slot="meter-value"
       {...props}
     />
   );

@@ -356,3 +356,18 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - `mimalloc` was tried and rejected: it improved allocation-heavy endpoints but
   raised idle RSS from 20.1 to 37.1 MiB on a tool whose footprint is a feature.
   The measurements are in the metrics doc, not just an opinion.
+
+## Dead-code audit (Phase 14)
+
+- The audit used `cargo machete`, `ts-prune`, an import graph and a dependency
+  scan. Neither dependency graph had unused crates; the removals are dead
+  exports, unused UI primitives, and duplicate helpers.
+- Unused UI exports were removed through the TypeScript AST, not by deleting
+  first/last lines, because the UI primitives are dense JSX and a text-pattern
+  remover already proved unsafe. Every removal was followed by `bun check`,
+  `bun test` and a Vite build.
+- The JSON-Schema half of `lib/schema.ts` became dead when the TypeScript
+  server and MCP moved to Rust; only validation remains. `PasswordReset` stays
+  as an OpenAPI schema even though its field is never read at runtime.
+- `tokio` feature narrowing was tested and reverted: it added 8.8 KB to the
+  release binary and bought nothing measurable. `full` is kept deliberately.

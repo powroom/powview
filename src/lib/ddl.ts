@@ -256,26 +256,6 @@ export function createSchemaSql(name: string, comment = ''): string[] {
 }
 
 /** Server character sets that CREATE DATABASE accepts (PostgreSQL docs, "Server Character Sets"). */
-export const DATABASE_ENCODINGS = [
-  'UTF8',
-  'SQL_ASCII',
-  ...Array.from({ length: 10 }, (_, i) => `LATIN${i + 1}`),
-  ...Array.from({ length: 9 }, (_, i) => `WIN125${i}`),
-  'EUC_JP',
-  'EUC_KR',
-  'EUC_CN',
-  'EUC_TW',
-  'EUC_JIS_2004',
-  'ISO_8859_5',
-  'ISO_8859_6',
-  'ISO_8859_7',
-  'ISO_8859_8',
-  'KOI8R',
-  'KOI8U',
-  'MULE_INTERNAL',
-  'WIN866',
-  'WIN874',
-]
 
 const MAX_OID = 4294967295
 

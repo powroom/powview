@@ -2,6 +2,7 @@
 // Pure code, no database access, so it can be tested without a server.
 
 import { firstKeyword, qualifiedName, quoteIdent } from './sql'
+import { isRecord } from './utils'
 
 export interface PlanNode {
   /** depth-first order, the root is 0 */
@@ -54,10 +55,6 @@ const BAD_PLAN = 'Could not read the plan'
 const SLOWEST_SHARE = 0.2
 
 type Json = Record<string, unknown>
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null

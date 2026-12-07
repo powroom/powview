@@ -30,11 +30,6 @@ export function detectRestoreFormat(head: Uint8Array): RestoreFormat {
 }
 
 /** null when the file's first bytes match the expected format, else the message the server sends. */
-export function restoreFormatMismatch(head: Uint8Array, expected: RestoreFormat): string | null {
-  const found = detectRestoreFormat(head)
-  if (found === expected) return null
-  return `The file looks like ${RESTORE_FORMAT_LABELS[found]}, not ${RESTORE_FORMAT_LABELS[expected]}.`
-}
 
 export interface RestoreRequest {
   connection: string
@@ -57,11 +52,3 @@ export function restoreUrl(req: RestoreRequest): string {
 }
 
 /** The body of a restore response. A 422 adds `error: { code, message }`. */
-export interface RestoreResult {
-  /** true when the tool exited with 0 (errors may still be counted when not all or nothing) */
-  ok: boolean
-  exitCode: number
-  errors: number
-  /** the last lines of the tool's stderr, '' when there is none */
-  log: string
-}

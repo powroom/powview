@@ -1,6 +1,8 @@
+import { isRecord } from './utils'
+
 // Validation for pow/view's request bodies, server function inputs, config files and MCP tools.
 // It covers the part of zod 4 the app uses, with the same results, the same English messages
-// and the same JSON Schema, so the API and the AI clients see no change. Schemas implement
+// and the same messages, so the API and the AI clients see no change. Schemas implement
 // Standard Schema v1, so TanStack Start's .validator() takes them directly.
 
 /** A problem found while validating. `path` says where, from the value that was validated. */
@@ -45,7 +47,6 @@ interface RefineContext {
   addIssue(issue: { code?: string; message?: string; path?: (string | number)[] }): void
 }
 
-type Json = Record<string, unknown>
 type Path = (string | number)[]
 
 /** An issue inside the parser. `cont` is zod's `continue`: a false one stops the checks that follow. */
@@ -100,10 +101,6 @@ function stringifyPrimitive(value: unknown): string {
   return typeof value === 'string' ? `"${value}"` : `${value}`
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Length as zod counts it: code points for strings, items for arrays. */
 function lengthOf(value: unknown): number {
   return typeof value === 'string' ? [...value].length : (value as { length: number }).length
@@ -123,10 +120,6 @@ function setOwn(target: Record<string, unknown>, key: string, value: unknown): v
 }
 
 /** A value as JSON would store it (a JSON Schema "default" must be plain JSON). */
-function jsonCopy(value: unknown): unknown {
-  const text = JSON.stringify(value)
-  return text === undefined ? undefined : (JSON.parse(text) as unknown)
-}
 
 function prefixed(issues: Raw[], key: string | number): Raw[] {
   return issues.map((i) => ({ ...i, path: [key, ...i.path] }))
@@ -203,26 +196,7 @@ function runChecks(checks: readonly Check[], start: unknown, issues: Raw[]): unk
 }
 
 /** zod's JSON Schema joins options that are all bare types into one "type" list. */
-function anyOf(options: Json[]): Json {
-  const types: string[] = []
-  for (const option of options) {
-    const keys = Object.keys(option)
-    if (keys.length !== 1 || keys[0] !== 'type') return { anyOf: options }
-    const members = Array.isArray(option.type) ? option.type : [option.type]
-    for (const member of members) {
-      if (typeof member !== 'string') return { anyOf: options }
-      if (!types.includes(member)) types.push(member)
-    }
-  }
-  return { type: types.length === 1 ? types[0] : types }
-}
-
 /** The JSON Schema of a schema, with its description. */
-function schemaJson(schema: Schema<unknown, unknown>): Json {
-  const json = schema._jsonSchema()
-  return schema.meta.description === undefined ? json : { ...json, description: schema.meta.description }
-}
-
 interface Meta {
   description?: string
 }
@@ -244,7 +218,6 @@ export abstract class Schema<O = unknown, I = O> {
   /** Runs this schema's own type check and its wrapped schemas, without the checks of this one. */
   protected abstract core(input: unknown): Run
   /** The JSON Schema of this schema, without its description. */
-  abstract _jsonSchema(): Json
   /** Whether an absent object key is allowed (zod's "optional in"). */
   _optionalIn(): boolean {
     return false
@@ -329,10 +302,6 @@ export abstract class Schema<O = unknown, I = O> {
 }
 
 /** The JSON Schema for a schema, as an MCP client reads it (draft 2020-12). */
-export function toJSONSchema(schema: Schema<unknown, unknown>): Json {
-  return { $schema: 'https://json-schema.org/draft/2020-12/schema', ...schemaJson(schema) }
-}
-
 class StringSchema extends Schema<string, string> {
   protected core(input: unknown): Run {
     if (typeof input !== 'string') return { value: input, issues: [invalidType('string', input)] }
@@ -355,22 +324,6 @@ class StringSchema extends Schema<string, string> {
     return this.addCheck({ kind: 'regex', re: pattern, msg: message })
   }
 
-  _jsonSchema(): Json {
-    const json: Json = { type: 'string' }
-    let minLength: number | undefined
-    let maxLength: number | undefined
-    const patterns: string[] = []
-    for (const check of this.checks) {
-      if (check.kind === 'min' && check.length) minLength = Math.max(minLength ?? check.value, check.value)
-      if (check.kind === 'max' && check.length) maxLength = Math.min(maxLength ?? check.value, check.value)
-      if (check.kind === 'regex') patterns.push(check.re.source)
-    }
-    if (minLength !== undefined) json.minLength = minLength
-    if (maxLength !== undefined) json.maxLength = maxLength
-    if (patterns.length === 1) json.pattern = patterns[0]
-    else if (patterns.length > 1) json.allOf = patterns.map((pattern) => ({ pattern }))
-    return json
-  }
 }
 
 class NumberSchema extends Schema<number, number> {
@@ -397,37 +350,6 @@ class NumberSchema extends Schema<number, number> {
     return this.addCheck({ kind: 'positive', msg: message })
   }
 
-  _jsonSchema(): Json {
-    let isInt = false
-    let minimum: number | undefined
-    let maximum: number | undefined
-    let exclusiveMinimum: number | undefined
-    const narrowMin = (current: number | undefined, value: number) =>
-      current === undefined || value > current ? value : current
-    const narrowMax = (current: number | undefined, value: number) =>
-      current === undefined || value < current ? value : current
-    for (const check of this.checks) {
-      if (check.kind === 'int') {
-        isInt = true
-        minimum = narrowMin(minimum, -MAX_SAFE)
-        maximum = narrowMax(maximum, MAX_SAFE)
-      } else if (check.kind === 'min') {
-        minimum = narrowMin(minimum, check.value)
-      } else if (check.kind === 'max') {
-        maximum = narrowMax(maximum, check.value)
-      } else if (check.kind === 'positive') {
-        exclusiveMinimum = narrowMin(exclusiveMinimum, 0)
-      }
-    }
-    const json: Json = { type: isInt ? 'integer' : 'number' }
-    if (exclusiveMinimum !== undefined && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY)) {
-      json.exclusiveMinimum = exclusiveMinimum
-    } else if (minimum !== undefined) {
-      json.minimum = minimum
-    }
-    if (maximum !== undefined) json.maximum = maximum
-    return json
-  }
 }
 
 class BooleanSchema extends Schema<boolean, boolean> {
@@ -436,9 +358,6 @@ class BooleanSchema extends Schema<boolean, boolean> {
     return { value: input, issues: [] }
   }
 
-  _jsonSchema(): Json {
-    return { type: 'boolean' }
-  }
 }
 
 class NullSchema extends Schema<null, null> {
@@ -447,9 +366,6 @@ class NullSchema extends Schema<null, null> {
     return { value: input, issues: [] }
   }
 
-  _jsonSchema(): Json {
-    return { type: 'null' }
-  }
 }
 
 class UnknownSchema extends Schema<unknown, unknown> {
@@ -457,9 +373,6 @@ class UnknownSchema extends Schema<unknown, unknown> {
     return { value: input, issues: [] }
   }
 
-  _jsonSchema(): Json {
-    return {}
-  }
 }
 
 class LiteralSchema<T extends string | number | boolean> extends Schema<T, T> {
@@ -477,9 +390,6 @@ class LiteralSchema<T extends string | number | boolean> extends Schema<T, T> {
     return { value: input, issues: [] }
   }
 
-  _jsonSchema(): Json {
-    return { type: typeof this.literal, const: this.literal }
-  }
 }
 
 class EnumSchema<T extends string> extends Schema<T, T> {
@@ -498,9 +408,6 @@ class EnumSchema<T extends string> extends Schema<T, T> {
     return { value: input, issues: [] }
   }
 
-  _jsonSchema(): Json {
-    return { type: 'string', enum: [...this.values] }
-  }
 }
 
 class ArraySchema<E extends Schema<unknown, unknown>> extends Schema<Infer<E>[], InferInput<E>[]> {
@@ -528,14 +435,6 @@ class ArraySchema<E extends Schema<unknown, unknown>> extends Schema<Infer<E>[],
     return this.addCheck({ kind: 'max', length: true, value: length, msg: message })
   }
 
-  _jsonSchema(): Json {
-    const json: Json = { type: 'array', items: schemaJson(this.element) }
-    for (const check of this.checks) {
-      if (check.kind === 'min' && check.length) json.minItems = check.value
-      if (check.kind === 'max' && check.length) json.maxItems = check.value
-    }
-    return json
-  }
 }
 
 export type Shape = Record<string, Schema<unknown, unknown>>
@@ -594,19 +493,6 @@ class ObjectSchema<S extends Shape> extends Schema<ObjectOutput<S>, ObjectInput<
     return new ObjectSchema(shape, this.strict)
   }
 
-  _jsonSchema(): Json {
-    const properties: Record<string, unknown> = {}
-    const required: string[] = []
-    for (const key of Object.keys(this.shape)) {
-      const field = this.shape[key]!
-      setOwn(properties, key, schemaJson(field))
-      if (!field._optionalIn()) required.push(key)
-    }
-    const json: Json = { type: 'object', properties }
-    if (required.length) json.required = required
-    if (this.strict) json.additionalProperties = false
-    return json
-  }
 }
 
 class RecordSchema<V extends Schema<unknown, unknown>> extends Schema<
@@ -629,9 +515,6 @@ class RecordSchema<V extends Schema<unknown, unknown>> extends Schema<
     return { value: out, issues }
   }
 
-  _jsonSchema(): Json {
-    return { type: 'object', propertyNames: { type: 'string' }, additionalProperties: schemaJson(this.value) }
-  }
 }
 
 class UnionSchema<T extends readonly Schema<unknown, unknown>[]> extends Schema<
@@ -655,9 +538,6 @@ class UnionSchema<T extends readonly Schema<unknown, unknown>[]> extends Schema<
     return { value: input, issues: [issue('invalid_union', 'Invalid input')] }
   }
 
-  _jsonSchema(): Json {
-    return anyOf(this.options.map(schemaJson))
-  }
 }
 
 class OptionalSchema<O, I> extends Schema<O | undefined, I | undefined> {
@@ -674,9 +554,6 @@ class OptionalSchema<O, I> extends Schema<O | undefined, I | undefined> {
     return true
   }
 
-  _jsonSchema(): Json {
-    return schemaJson(this.inner as Schema<unknown, unknown>)
-  }
 }
 
 class NullableSchema<O, I> extends Schema<O | null, I | null> {
@@ -693,9 +570,6 @@ class NullableSchema<O, I> extends Schema<O | null, I | null> {
     return this.inner._optionalIn()
   }
 
-  _jsonSchema(): Json {
-    return anyOf([schemaJson(this.inner as Schema<unknown, unknown>), { type: 'null' }])
-  }
 }
 
 class DefaultSchema<O, I> extends Schema<Exclude<O, undefined>, I | undefined> {
@@ -719,9 +593,6 @@ class DefaultSchema<O, I> extends Schema<Exclude<O, undefined>, I | undefined> {
     return true
   }
 
-  _jsonSchema(): Json {
-    return { ...schemaJson(this.inner as Schema<unknown, unknown>), default: jsonCopy(this.fallback) }
-  }
 }
 
 class CatchSchema<O, I> extends Schema<O, I> {
@@ -742,10 +613,6 @@ class CatchSchema<O, I> extends Schema<O, I> {
     return this.inner._optionalIn()
   }
 
-  _jsonSchema(): Json {
-    const json = schemaJson(this.inner as Schema<unknown, unknown>)
-    return this.fallback === undefined ? json : { ...json, default: jsonCopy(this.fallback) }
-  }
 }
 
 /** The schema builder. The names match zod's, so `s.object(...)` reads like `z.object(...)`. */

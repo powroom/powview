@@ -68,17 +68,4 @@ export function ProgressIndicator({
   );
 }
 
-export function ProgressValue({
-  className,
-  ...props
-}: ProgressPrimitive.Value.Props): React.ReactElement {
-  return (
-    <ProgressPrimitive.Value
-      className={cn("text-sm tabular-nums", className)}
-      data-slot="progress-value"
-      {...props}
-    />
-  );
-}
-
 export { ProgressPrimitive };

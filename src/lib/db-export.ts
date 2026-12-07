@@ -7,11 +7,6 @@ export const EXPORT_FORMATS = ['sql', 'sql-gz', 'custom'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 /** The single place that maps a format to its file extension. */
-export function exportExtension(format: ExportFormat): 'sql' | 'sql.gz' | 'dump' {
-  if (format === 'custom') return 'dump'
-  if (format === 'sql-gz') return 'sql.gz'
-  return 'sql'
-}
 
 export const EXPORT_STATUS_PATH = '/api/export/database/status'
 

@@ -85,3 +85,7 @@ export function localZoneName(): string {
     .find((p) => p.type === 'timeZoneName')
   return part?.value ?? 'local'
 }
+/** The local UTC offset formatted as "+07" or "+05:30", for a Date. */
+export function localOffsetForDate(date: Date): string {
+  return localOffset(date.getTime())
+}

@@ -65,7 +65,7 @@ md5 `6d9d227b...`).
 | List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
 | Throughput, `/api/v1/query`, 16 connections | **1,542 req/s** | 1,116 req/s | 1.4× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
-| Source | 83,233 Rust lines in 168 files | 45,458 TS/TSX lines in 224 files (UI and client only) | — |
+| Source | 83,230 Rust lines in 169 files | 42,939 TS/TSX lines in 215 files (UI and client only) | — |
 | Tests | 753 `cargo test` | 674 `bun test` (UI/launcher) | — |
 
 Notes:
@@ -945,3 +945,50 @@ against 1,055–1,542 before the pool change. Auth and SPA stayed in the
 the query path. Startup was 19.3 ms median and idle RSS 20.3 MiB.
 
 Final binary: **19,811,672 B** (+2,280 B versus Phase 11A).
+
+## Phase 14 (dead code, unused surface, duplicate helpers)
+
+Scope: every file, export, dependency and feature set. Tooling: `cargo
+machete`, `bunx ts-prune`, an import-graph scan for files with no importer, and
+a dependency scan for packages never imported. Behaviour was not changed; the
+type check, both test suites and the SPA build pass after the removals.
+
+| Metric | Before | After |
+| --- | --- | --- |
+| TS/TSX lines | 45,431 in 224 files | **42,939 in 215 files** (−2,492, −5.5%) |
+| Total application lines | 128,661 | **126,169** (−1.9%) |
+| Unused UI files | 9 | **0** |
+| Unused exports reported by ts-prune | 111 | **0** |
+| Unused Cargo dependencies | 0 | **0** |
+| Unused npm dependencies | 0 | **0** |
+| Release binary, stripped | 19,811,672 B | **19,811,656 B** (−16 B) |
+| Tests | 674 Bun / 753 Rust | **674 / 753** |
+
+Removed:
+
+- 9 UI primitives with no importer: avatar, checkbox-group, fieldset, form,
+  pagination, preview-card, slider, toggle-group, toolbar (646 lines).
+- 86 unused UI exports/aliases across the remaining primitives (cards, menus,
+  dialogs, drawers, sidebar, table, tabs and others), found by ts-prune and
+  removed through the TypeScript AST, then unused imports were dropped.
+- Dead TS exports: `JOBS_STOP`, `isVersion`, the whole JSON-Schema half of
+  `lib/schema.ts` (`toJSONSchema`, `schemaJson`, `anyOf`, every `_jsonSchema`
+  method), seven unused validator factories, `DATABASE_ENCODINGS`,
+  `exportExtension`, `restoreFormatMismatch`, `RestoreResult`, `Access` and
+  `StatementRow`.
+- Duplicate helpers: `oneLine` (two components), `localOffset` (time + value
+  editor) and `isRecord` (schema + explain) now live in one place each.
+- Test-only copy checks from the previous test audit remain removed.
+
+Not removed, after measurement:
+
+- Cargo and npm dependencies: none were unused; `cargo machete` and the
+  import scan are clean. `base64` 0.22/0.23 stays because other crates still
+  pull both.
+- `tokio` `features = ["full"]` was narrowed to the features actually used;
+  it compiled and passed, but the release binary grew by 8.8 KB, so it was
+  reverted. The broad feature set is not a separate dependency, and the
+  change had no measured benefit.
+- Unused-looking UI exports that still have an internal reference (ts-prune
+  marks them "used in module") and the `PasswordReset` OpenAPI schema field
+  stay: they are part of a live path or the generated document.

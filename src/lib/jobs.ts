@@ -57,7 +57,6 @@ export const jobDownloadPath = (id: string) => `${jobPath(id)}/download`
 export const EXPORT_JOB_PATH = '/api/export/database'
 
 /** Set on globalThis by the job store, so the production server can stop child processes on a signal. */
-export const JOBS_STOP = Symbol.for('powview.jobs.stop')
 
 export function isActiveJob(status: JobStatus): boolean {
   return status === 'uploading' || status === 'queued' || status === 'running'

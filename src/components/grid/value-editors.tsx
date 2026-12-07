@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { localOffsetForDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import {
@@ -100,21 +101,13 @@ function parseTemporal(text: string): Temporal | null {
   return { date: m[1] ?? '', time, frac: m[3] ?? '', offset: m[4] ?? '' }
 }
 
-function localOffset(d = new Date()): string {
-  const minutes = -d.getTimezoneOffset()
-  const sign = minutes < 0 ? '-' : '+'
-  const h = pad(Math.floor(Math.abs(minutes) / 60))
-  const m = Math.abs(minutes) % 60
-  return `${sign}${h}${m ? `:${pad(m)}` : ''}`
-}
-
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 const withZone = (typeName: string) => typeName === 'timestamptz' || typeName === 'timetz'
 
 function formatTemporal(kind: ValueKind, typeName: string, t: Temporal): string {
   if (kind === 'date') return t.date
-  const offset = withZone(typeName) ? t.offset || localOffset() : ''
+  const offset = withZone(typeName) ? t.offset || localOffsetForDate(new Date()) : ''
   const time = `${t.time || '00:00:00'}${t.frac}${offset}`
   return kind === 'time' ? time : `${t.date || localDate(new Date())} ${time}`
 }
@@ -122,7 +115,7 @@ function formatTemporal(kind: ValueKind, typeName: string, t: Temporal): string 
 /** "Now" in the shape of the column type (time zones: your own offset). */
 function nowText(kind: ValueKind, typeName: string): string {
   const d = new Date()
-  return formatTemporal(kind, typeName, { date: localDate(d), time: localTime(d), frac: '', offset: localOffset(d) })
+  return formatTemporal(kind, typeName, { date: localDate(d), time: localTime(d), frac: '', offset: localOffsetForDate(d) })
 }
 
 /** For values with a time zone: the same moment in the browser's time zone, when that differs. */
@@ -136,7 +129,7 @@ export function localTimeHint(text: string, kind: ValueKind, typeName: string): 
       : t.offset.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2').replace(/^([+-]\d{2})$/, '$1:00')
   const d = new Date(`${t.date}T${t.time}${t.frac.slice(0, 4)}${offset}`)
   if (Number.isNaN(d.getTime())) return null
-  if (offset === localOffset(d).replace(/^([+-]\d{2})$/, '$1:00')) return null
+  if (offset === localOffsetForDate(d).replace(/^([+-]\d{2})$/, '$1:00')) return null
   // (dateStyle/timeStyle cannot be combined with timeZoneName, so the zone is added separately)
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', hour12: false }).format(d)
   const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
@@ -300,7 +293,7 @@ export function TemporalPicker({
   const selected = t.date ? new Date(`${t.date}T00:00:00`) : undefined
   // read once per mount: the picker's year range does not need to follow the clock while it is open
   const [thisYear] = useState(() => new Date().getFullYear())
-  const zone = withZone(typeName) ? t.offset || localOffset() : null
+  const zone = withZone(typeName) ? t.offset || localOffsetForDate(new Date()) : null
   // the shown month follows what is typed in the field (and the picks)
   const [month, setMonth] = useState<Date>(() => selected ?? new Date())
   const selectedKey = t.date
