@@ -1,6 +1,5 @@
 import type { DatabaseDraft } from '@/lib/ddl'
-import type { getCompletionSchema, getDatabaseOverview } from '@/server/introspect.server'
-import type { DatabaseHealth } from '@/server/health.server'
+import type { CompletionSchema, DatabaseHealth, DatabaseOverview } from '@/lib/types'
 import type {
   ApplyChangesResult,
   CountResult,
@@ -179,10 +178,10 @@ export const explainSqlFn = ({
 export const cancelSqlFn = ({ data }: FnArgs<{ executionId: string }>): Promise<{ cancelled: boolean }> =>
   apiSend('POST', '/api/cancel', data)
 
-export const completionSchemaFn = ({ data }: FnArgs<Target>): ReturnType<typeof getCompletionSchema> =>
+export const completionSchemaFn = ({ data }: FnArgs<Target>): Promise<CompletionSchema> =>
   apiGet('/api/explorer/completion-schema', data)
 
-export const databaseOverviewFn = ({ data }: FnArgs<Target>): ReturnType<typeof getDatabaseOverview> =>
+export const databaseOverviewFn = ({ data }: FnArgs<Target>): Promise<DatabaseOverview> =>
   apiGet(`/api/databases/${pathSegment(data.database)}/overview`, { connectionId: data.connectionId })
 
 export const databaseHealthFn = ({ data }: FnArgs<Target>): Promise<DatabaseHealth> =>

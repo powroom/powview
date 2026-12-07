@@ -8,6 +8,7 @@
 
 use std::process::ExitCode;
 
+use axum::serve::ListenerExt;
 use clap::{Args, FromArgMatches};
 use powview_server::cli::{self, Cli};
 use powview_server::{ApiState, ConfigError, ServerConfig};
@@ -81,6 +82,12 @@ async fn run(args: ServeArgs) -> Result<(), RunError> {
     let router = powview_server::build_router(state.clone());
     let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     let address = listener.local_addr()?;
+    // Small responses should not wait for Nagle; axum does not set this itself.
+    let listener = listener.tap_io(|stream| {
+        if let Err(error) = stream.set_nodelay(true) {
+            tracing::warn!(%error, "could not set TCP_NODELAY");
+        }
+    });
     tracing::info!("pow/view running at http://{address}");
     axum::serve(
         listener,

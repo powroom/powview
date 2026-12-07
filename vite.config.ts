@@ -10,10 +10,8 @@ import tailwindcss from '@tailwindcss/vite'
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 /**
- * The client's route tree leaves out the reference server's own HTTP routes (src/routes/api and
- * src/routes/mcp.ts), which belong to the TypeScript server when it is built with
- * vite.reference.config.ts. Type checking still resolves `#routeTree` to the full tree in
- * src/routeTree.gen.ts (tsconfig paths), so those files keep their typed paths.
+ * The client-only route tree. `src/router.tsx` imports `#routeTree`; Vite resolves it to the
+ * generated client tree, and tsconfig maps the same specifier for type checking.
  */
 function clientRouteTree(): Plugin {
   const tree = fileURLToPath(new URL('./routeTree.client.gen.ts', import.meta.url))
@@ -40,8 +38,7 @@ export default defineConfig({
   },
   resolve: { tsconfigPaths: true },
   define: { __POWVIEW_VERSION__: JSON.stringify(version) },
-  // The Rust server embeds the SPA from dist/spa (build.rs); dist/client stays the reference
-  // server's own client output, so both builds can exist side by side.
+  // The Rust server embeds the SPA from dist/spa (build.rs).
   build: { outDir: 'dist/spa', emptyOutDir: true, minify: true },
   plugins: [
     clientRouteTree(),
@@ -50,7 +47,6 @@ export default defineConfig({
       autoCodeSplitting: true,
       routesDirectory: './src/routes',
       generatedRouteTree: './routeTree.client.gen.ts',
-      routeFileIgnorePattern: '^(api|mcp\\.tsx?)$',
     }),
     tailwindcss(),
     viteReact(),

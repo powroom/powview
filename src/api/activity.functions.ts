@@ -1,5 +1,5 @@
 import type { AuditEntry } from '@/lib/types'
-import type { ActivityRow } from '@/server/activity.server'
+import type { ActivityRow } from '@/lib/types'
 import { apiGet, apiSend, type FnArgs } from './client'
 
 /** The newest entries of the AI access audit log (the signed-in admin's view). */

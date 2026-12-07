@@ -12,7 +12,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { signalBackendFn } from '@/api/activity.functions'
-import type { ActivityRow } from '@/server/activity.server'
+import type { ActivityRow } from '@/lib/types'
 import { CopyButton } from '@/components/app/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'

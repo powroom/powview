@@ -65,8 +65,8 @@ md5 `6d9d227b...`).
 | List tables (schema objects), p50 / p95 | 2.43 / 3.59 ms | 2.74 / 3.92 ms | 1.1× faster |
 | Throughput, `/api/v1/query`, 16 connections | **1,542 req/s** | 1,116 req/s | 1.4× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
-| Source | 83,224 Rust lines in 159 files | 63,505 TS/TSX lines in 323 files | 1.3× more lines |
-| Tests | 752 `cargo test` | 1,610 `bun test` | — |
+| Source | 83,233 Rust lines in 168 files | 45,458 TS/TSX lines in 224 files (UI and client only) | — |
+| Tests | 754 `cargo test` | 681 `bun test` (UI/launcher) | — |
 
 Notes:
 
@@ -887,3 +887,59 @@ failed. Startup median 19.0 ms and idle RSS 20.1 MiB, versus 19.2 ms and
 22.2 MiB before. The query's second pass was 1,203 vs Bun 1,189 req/s, so
 treat the DB-bound throughput as parity-within-noise rather than a fixed
 multiplier. Container `p10-pg` and its table were removed after the run.
+
+## Phase 12 (single implementation: the TypeScript reference leaves the tree)
+
+The TypeScript server, CLI and their tests were retired. The Rust server and
+CLI already implement every product endpoint, so nothing user-facing was
+removed; the reference is archived at annotated tag **`ts-oracle`**
+(commit `4bd6598`) for future oracle runs.
+
+Removed from the working tree:
+
+- `src/server/**` (75 files, 16,169 lines): pool, catalog, data, SQL, export,
+  import, dump/restore, auth, access, audit, SSH tunnels, HTTP handlers, MCP.
+- `src/routes/api/**` (9 files) and `src/routes/mcp.ts`.
+- `server.ts`, `src/start.ts`, `vite.reference.config.ts`.
+- `cli/powview.ts` (1,384 lines; the Rust binary is the CLI).
+- Server-only helpers: `static-assets.ts`, `server-options.ts`, `port.ts`,
+  `redact.ts`, `pg-types.ts`, `table-export.ts`, `schema-compat.ts` and their
+  tests. `compression.ts` stays because `scripts/precompress.ts` uses it;
+  `schema-compat.json` stays because the Rust `tests/mcp.rs` embeds it.
+- Dependencies `pg`, `ssh2` and `@tanstack/react-start`; `@types/bun` is now an
+  explicit dev dependency (it used to arrive transitively).
+
+| Metric | Before | After |
+| --- | --- | --- |
+| TypeScript/TSX lines | 65,739 in 331 files | **45,458 in 224 files** (−20,281, −30.9%) |
+| Rust lines | 83,224 in 159 files | **83,233 in 168 files** |
+| Total application lines | 148,963 | **128,691** (−13.6%) |
+| `bun test` | 1,610 | **681** |
+| `cargo test --workspace` | 752 | **754** |
+| `node_modules` | 827 MB | **811 MB** |
+
+Why not half: the React UI is 30,885 lines of the remaining TypeScript (plus
+its components, routes, helpers and tests). Deleting it would remove every
+screen, which contradicts "no functions removed". The other large block is
+17,158 lines of Rust `#[cfg(test)]` code; deleting tests would not make the
+server faster. A Rust UI (Leptos/Yew) would be the only way to remove the
+remaining TypeScript, and it is a separate rewrite, not a deletion.
+
+## Phase 13 (runtime tuning)
+
+Two changes were kept; one was measured and reverted.
+
+| Change | Result |
+| --- | --- |
+| `TCP_NODELAY` on accepted sockets (`ListenerExt::tap_io`) | Sequential auth p50 0.179 → **0.094 ms**, p95 0.304 → **0.199 ms**; SPA p50 0.146 → **0.100 ms**. Startup 18.8 ms, idle RSS 20.3 MiB, binary +2,280 B. |
+| Pool `MAX_CONNECTIONS` 5 → **10** | 100-row `/api/v1/query`, 16 connections: **1,843–2,186 req/s** (was 1,055–1,542), p95 14.3/10.5 ms, 0% errors. |
+| `mimalloc` global allocator | **Rejected**: auth 48,602 (+13.9%) and shell 42,554 (+38.6%) req/s, but idle RSS 20.1 → **37.1 MiB** (+85%) and binary +232,808 B. Removed again. |
+
+The pool change is a deliberate deviation from the reference `max: 5`: each
+saved connection/database can now hold up to 10 PostgreSQL connections. The
+16-connection benchmark spends most of its time waiting for a pooled client at
+5; 10 removes that queue. Auth and SPA throughput stayed in the same range
+(40–44k and 30–44k req/s across runs), so the stable throughput win is the
+query path; the stable latency win is `TCP_NODELAY` on small responses.
+
+Final binary: **19,811,672 B** (+2,280 B versus Phase 11A).

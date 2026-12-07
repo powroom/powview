@@ -731,3 +731,75 @@ export interface SavedView {
   createdAt: string
   updatedAt: string
 }
+
+/** One row of pg_stat_activity, as the running-queries view expects it. */
+export interface ActivityRow {
+  pid: number
+  datname: string | null
+  usename: string | null
+  applicationName: string | null
+  clientAddr: string | null
+  state: string | null
+  waitEventType: string | null
+  waitEvent: string | null
+  backendStart: string | null
+  xactStart: string | null
+  queryStart: string | null
+  stateChange: string | null
+  query: string
+  /** ms since query_start for active sessions, otherwise since state_change */
+  durationMs: number | null
+  blockedBy: number[]
+  /** pow/view's own pool connections */
+  isPowview: boolean
+}
+
+/** pg_stat_statements summary for the database-health dialog. */
+export interface StatementsHealth {
+  status: 'ok' | 'not-installed' | 'not-loaded' | 'error'
+  /** the Postgres message, when status is 'error' */
+  message: string | null
+  rows: {
+    /** null when the role may not see the text */
+    query: string | null
+    calls: number
+    totalMs: number
+    meanMs: number
+    rows: number
+    /** this statement's share of the total time of all statements in the database (0 to 1) */
+    share: number
+  }[]
+}
+
+export type StatementRow = StatementsHealth['rows'][number]
+
+/** The database-health dialog payload. */
+export interface DatabaseHealth {
+  /** When the statistics of the current database were last reset, as an ISO string */
+  statsSince: string | null
+  statements: StatementsHealth
+  unusedIndexes: { schema: string; table: string; index: string; bytes: number }[]
+  vacuum: { schema: string; table: string; deadRows: number; liveRows: number; lastVacuum: string | null }[]
+  fullReads: {
+    schema: string
+    table: string
+    seqScans: number
+    indexScans: number
+    rowsRead: number
+    liveRows: number
+  }[]
+}
+
+/** Tables and columns for SQL autocompletion. */
+export interface CompletionSchema {
+  schemas: string[]
+  tables: { schema: string; name: string; columns: string[] }[]
+}
+
+/** The database overview card. */
+export interface DatabaseOverview {
+  counts: { tables: number; views: number; matviews: number; functions: number; schemas: number }
+  largest: { schema: string; name: string; kind: RelationKind; bytes: number; rows: number | null }[]
+  cacheHitRatio: number | null
+  extensions: { name: string; version: string }[]
+}

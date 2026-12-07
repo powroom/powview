@@ -9,8 +9,8 @@ the early compatibility probes in [rust-spikes.md](rust-spikes.md).
 
 The frontend is a plain Vite + React single-page app, served by the Rust
 binary; see [The web client](#the-web-client) for the build-then-serve steps.
-The TypeScript server and the REST routes it keeps are still buildable as the
-behavior oracle (`bun run build:reference`).
+The TypeScript reference server and CLI were removed after the port was
+verified; they are archived at tag `ts-oracle`.
 
 ## Install
 
@@ -67,7 +67,7 @@ placeholder instead, so plain `cargo build` and `cargo test` still work.
 
 ```bash
 bun install
-bun run build:client              # vite build -> dist/spa, .br/.gz copies, dist/cli
+bun run build:client              # vite build -> dist/spa, .br/.gz copies
 cd crates
 cargo build --release -p powview-server
 POWVIEW_DATA_DIR=~/.local/share/powview PORT=3333 ./target/release/powview serve

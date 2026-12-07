@@ -1,4 +1,8 @@
 # pow/view access: login, API tokens, AI agents (MCP), CLI, config file
+> This document describes the TypeScript reference implementation, which is archived at tag
+> `ts-oracle`. The Rust port in `crates/powview-core` and `crates/powview-server` keeps the same
+> contract and wire shapes; file names in `src/server` below refer to that archive.
+
 
 This is the contract every part of the implementation follows. Do not change names,
 paths or shapes here without updating this file.

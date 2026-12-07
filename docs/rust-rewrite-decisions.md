@@ -331,3 +331,26 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   `Option<Value>` because changing them would change the generated document.
 - No new dependency and no public route change; the refactor is guarded by the
   existing byte fixtures and the live PostgreSQL suite.
+
+## Single implementation and runtime tuning (Phases 12–13)
+
+- The TypeScript server, CLI and oracle tests were removed from the working
+  tree and archived at tag `ts-oracle` (`4bd6598`). Every product endpoint and
+  CLI command already existed in Rust; the UI still calls the same REST routes.
+  Keeping both implementations would have meant maintaining two backends and
+  shipping none of the second one. The tag is the recovery path if a future
+  change needs a fresh behavioural diff.
+- The React UI stays TypeScript: it is 30,885 lines and every screen depends on
+  it. "Half the codebase" is only reachable by deleting the UI or the Rust
+  tests, both of which trade away function or safety rather than duplication.
+- `TCP_NODELAY` is set on accepted sockets through axum's
+  `ListenerExt::tap_io`; axum does not do it by default. It is safe and cheap,
+  and halves sequential p95 for the small auth/SPA responses.
+- The PostgreSQL pool cap moved from the reference's 5 to 10. It is a real
+  behavioural deviation in resource use (up to 10 connections per saved
+  connection/database), accepted because the 16-connection benchmark showed
+  1.8–2.2k req/s instead of 1.1–1.5k for the 100-row query. Revisit if a
+  deployment hits PostgreSQL's `max_connections`.
+- `mimalloc` was tried and rejected: it improved allocation-heavy endpoints but
+  raised idle RSS from 20.1 to 37.1 MiB on a tool whose footprint is a feature.
+  The measurements are in the metrics doc, not just an opinion.

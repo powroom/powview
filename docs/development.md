@@ -5,7 +5,7 @@ For contributors: how to run pow/view from source, build and release it, check t
 ## Prerequisites
 
 - [Rust](https://rustup.rs) 1.94 or newer (the workspace's `rust-version`) for the server and the CLI.
-- [Bun](https://bun.sh) 1.4.4 for the web client, the reference server, and the JavaScript tests.
+- [Bun](https://bun.sh) 1.4.4 for the web client and the JavaScript tests.
 - A PostgreSQL database you can reach, or Docker for the demo database.
 - For backup and restore from source, the PostgreSQL 18 client tools (`psql`, `pg_dump`, `pg_restore`), or point `POWVIEW_PG_DUMP` and `POWVIEW_PG_BIN` to binaries you already have. See [Backup and restore](backup-restore.md).
 - Development runs on Linux or macOS. On Windows, run it inside WSL 2. See [Windows](#windows).
@@ -24,14 +24,12 @@ The dev proxy target defaults to `http://127.0.0.1:3333` (`POWVIEW_DEV_API` over
 
 The first time you open it, create an admin account. See [Login and admin account](configuration.md#login-and-admin-account).
 
-`bun install` runs a `postinstall` script that deletes the native builds of `ssh2` and `cpu-features`. pow/view does not use them. It uses the pure JavaScript code path instead.
-
 ## Windows
 
 Development does not run in a native Windows shell:
 
-- The `postinstall` script uses `rm -rf`, which `cmd.exe` and PowerShell do not have. Without it, the native builds stay and the Vite dependency optimizer fails on `cpu-features`.
-- `bun run dev` starts Vite through Bun. The reference server uses Bun APIs such as `Bun.file` and `Bun.password`; the Rust server does not. Native Node/npm cannot run the Vite dev setup.
+- `bun run dev` starts Vite through Bun. Native Node/npm cannot run the Vite dev setup.
+- The server itself is Rust; it does not need Bun at runtime.
 
 Run it inside a WSL 2 distribution instead:
 
@@ -83,9 +81,9 @@ cargo build --release -p powview-server            # one binary: server + CLI + 
 POWVIEW_DATA_DIR=~/.local/share/powview ./target/release/powview serve
 ```
 
-- `bun run build:client` builds the plain Vite SPA into `dist/spa` (no TanStack Start). `crates/powview-server/build.rs` embeds it at compile time.
+- `bun run build:client` builds the plain Vite SPA into `dist/spa`. `crates/powview-server/build.rs` embeds it at compile time.
 - `cargo build --release -p powview-server` builds the shipped binary. It listens on `HOST` (default `127.0.0.1`) and `PORT` (default `3333`) when started with `serve`. All variables are in [Configuration](configuration.md#environment-variables).
-- The TypeScript server remains the behaviour oracle: `bun run build` builds `server.ts` and the reference REST routes with `vite.reference.config.ts`, compresses assets, and builds the old CLI to `dist/cli/powview.js`; `bun run start` runs it. Neither is part of the shipped image or npm package.
+- The TypeScript reference server and CLI were removed from the working tree after the port was verified. They are archived at tag `ts-oracle` (`git show ts-oracle:server.ts` and the `src/server` tree) if a future change needs the oracle again.
 
 ## Docker image
 
@@ -118,7 +116,7 @@ A multi-platform build cannot be loaded into the local image store. Add `--push`
 
 ### Published image
 
-`.github/workflows/publish-image.yml` runs the checks, builds amd64 and arm64, and pushes `ghcr.io/powroom/powview` when a version tag (`v*.*.*`) is pushed. A manual run from a branch (**Actions > Publish image > Run workflow**) pushes only a `sha-...` tag. The workflow does not check that the tag matches `package.json`, so keep them the same.
+`.github/workflows/publish-image.yml` runs the checks, builds amd64 and arm64, and pushes `ghcr.io/powroom/powview` when a version tag (`v*.*.*`) is pushed. A manual run from a branch (**Actions > Publish image > Run workflow**) pushes only a `sha-...` tag. The image workflow does not check the tag against `package.json`; `release-binaries.yml` does, so keep them the same.
 
 ## npm package
 
@@ -185,9 +183,9 @@ The format options are in `bunfig.toml`: line width 120, 2-space indent, no semi
 Guardrails:
 
 - **Lint must show 0 problems**: `bun run lint`.
-- **No comments that turn off checks.** `scripts/guardrails.test.ts` scans `src`, `cli`, `scripts`, and `server.ts`. It fails on a comment that disables a check, such as ts-ignore, ts-expect-error, ts-nocheck, or a lint or Biome disable comment. Fix the code instead.
+- **No comments that turn off checks.** `scripts/guardrails.test.ts` scans `src` and `scripts`. It fails on a comment that disables a check, such as ts-ignore, ts-expect-error, ts-nocheck, or a lint or Biome disable comment. Fix the code instead.
 - **No silent exclusions.** Formatting exclusions live only in `bunfig.toml`.
-- **Tests need no database.** They use fake clients and a fake `pg_dump` (see `src/server/cursor.test.ts` for an example). Do not add tests that connect to a real database. If a test must check that dangerous SQL is refused, never send truly dangerous SQL to a database. Use `where false`, a temporary table, or an update that changes nothing.
+- **Tests need no database.** The JavaScript tests cover the UI, the client transport and the launcher; the Rust live suites are gated by `POWVIEW_TEST_DATABASE_URL` and use a disposable fixture. Never send truly dangerous SQL to a database: use `where false`, a temporary table, or an update that changes nothing.
 - **Access layer changes**: the contract in [access-spec.md](access-spec.md) must match the code. Update it in the same change.
 
 ## React Compiler
@@ -201,9 +199,6 @@ Guardrails:
 ```
 src/
   api/              the browser transport (client.ts) and one thin wrapper per REST route
-  server/           server-only code: connection pool, catalog, data, SQL execution, export,
-                    import, dump, restore, auth, access rules, audit log, SSH tunnels
-    http/           REST handlers (/api/v1), MCP, and the auth endpoints
   components/
     ui/             coss ui components (installed with the shadcn CLI, see components.json)
     ui-extra/       extra components built on top of coss ui
@@ -214,15 +209,15 @@ src/
     diagram/        relations diagram (ER)
   hooks/            React hooks (for example use-hotkey for shortcuts)
   lib/              shared types, SQL helpers, React Query queries, small stores, export, dialog logic
-  routes/           file-based routing with TanStack Router (including /mcp and /api/*)
-  start.ts          the reference server config (client rendering); the browser app has its own entry in main.tsx
-cli/                reference CLI (powview.ts), built to dist/cli/powview.js for the oracle
+  routes/           file-based routing with TanStack Router (the UI only)
+  main.tsx          browser entry; router.tsx creates the client-only router
 demo/               docker compose file and sample data (init/01-03 SQL)
 npm/                npm launcher (bin and lib) and its tests
 scripts/            precompress.ts, pack-npm.ts, guardrails.test.ts
-server.ts           reference server (Bun), kept as the behaviour oracle
-crates/             the Rust workspace: powview-core and powview-server (shipped)
-dist/               build output (client, reference server, old CLI)
+crates/
+  powview-core/     domain: store, pool, introspection, SQL, dump/restore, jobs, access
+  powview-server/   HTTP layer, CLI, routes, and the embedded SPA
+dist/               build output (spa)
 .github/workflows/  image, binaries, and npm publishing
 ```
 
@@ -230,12 +225,12 @@ dist/               build output (client, reference server, old CLI)
 
 ## Tech stack
 
-- **App**: TanStack Start, TanStack Router, and TanStack Query, with React 19 and Vite 8.
+- **App**: TanStack Router and TanStack Query, with React 19 and Vite 8.
 - **UI**: coss ui (built on Base UI, `@base-ui/react`), Tailwind CSS v4, and lucide icons.
 - **SQL editor**: CodeMirror 6 and `sql-formatter`.
-- **Database**: node-postgres (`pg`), and `ssh2` for SSH tunnels.
+- **Database**: sqlx (PostgreSQL) and russh for SSH tunnels, both in Rust.
 - **Server and CLI**: Rust 2024 edition, Tokio, Axum, sqlx, and rustls. One binary with the SPA embedded.
-- **Reference and client tooling**: Bun (runtime, tests, formatting, and `check`), oxlint for linting, and Babel with the React Compiler.
+- **Client tooling**: Bun (runtime, tests, formatting, and `check`), oxlint for linting, and Babel with the React Compiler.
 
 ## Next steps
 
