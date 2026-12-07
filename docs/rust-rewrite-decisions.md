@@ -345,7 +345,9 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
   tests, both of which trade away function or safety rather than duplication.
 - `TCP_NODELAY` is set on accepted sockets through axum's
   `ListenerExt::tap_io`; axum does not do it by default. It is safe and cheap,
-  and halves sequential p95 for the small auth/SPA responses.
+  and one run showed auth p95 0.304 → 0.199 ms. Three later runs measured
+  0.27–0.31 ms, so no stable latency win is claimed; the setting stays because
+  it cannot hurt small responses.
 - The PostgreSQL pool cap moved from the reference's 5 to 10. It is a real
   behavioural deviation in resource use (up to 10 connections per saved
   connection/database), accepted because the 16-connection benchmark showed

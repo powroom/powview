@@ -931,15 +931,17 @@ Two changes were kept; one was measured and reverted.
 
 | Change | Result |
 | --- | --- |
-| `TCP_NODELAY` on accepted sockets (`ListenerExt::tap_io`) | Sequential auth p50 0.179 → **0.094 ms**, p95 0.304 → **0.199 ms**; SPA p50 0.146 → **0.100 ms**. Startup 18.8 ms, idle RSS 20.3 MiB, binary +2,280 B. |
+| `TCP_NODELAY` on accepted sockets (`ListenerExt::tap_io`) | Kept as a safe default. One run showed auth p50 0.179 → 0.094 ms, p95 0.304 → 0.199 ms; three later 200-request runs showed auth p50 0.186–0.198, p95 0.271–0.307 and SPA p50 0.102–0.144, p95 0.198–0.227, so there is **no stable latency win to claim**. Binary +2,280 B. |
 | Pool `MAX_CONNECTIONS` 5 → **10** | 100-row `/api/v1/query`, 16 connections: **1,843–2,186 req/s** (was 1,055–1,542), p95 14.3/10.5 ms, 0% errors. |
 | `mimalloc` global allocator | **Rejected**: auth 48,602 (+13.9%) and shell 42,554 (+38.6%) req/s, but idle RSS 20.1 → **37.1 MiB** (+85%) and binary +232,808 B. Removed again. |
 
 The pool change is a deliberate deviation from the reference `max: 5`: each
 saved connection/database can now hold up to 10 PostgreSQL connections. The
 16-connection benchmark spends most of its time waiting for a pooled client at
-5; 10 removes that queue. Auth and SPA throughput stayed in the same range
-(40–44k and 30–44k req/s across runs), so the stable throughput win is the
-query path; the stable latency win is `TCP_NODELAY` on small responses.
+5; 10 removes that queue. On the final binary the same benchmark measured
+**1,886–1,955 req/s** for the 100-row query (p95 12.3–13.8 ms, 100% success),
+against 1,055–1,542 before the pool change. Auth and SPA stayed in the
+40–45k range (final: 45,323 and 43,878 req/s), so the stable throughput win is
+the query path. Startup was 19.3 ms median and idle RSS 20.3 MiB.
 
 Final binary: **19,811,672 B** (+2,280 B versus Phase 11A).
