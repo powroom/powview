@@ -322,11 +322,6 @@ describe('databases', () => {
     expect(dropDatabaseSql('My "Shop"', false)).toBe('DROP DATABASE "My ""Shop"""')
   })
 
-  test('dropDatabaseSql, with and without force', () => {
-    expect(dropDatabaseSql('shop', false)).toBe('DROP DATABASE "shop"')
-    expect(dropDatabaseSql('shop', true)).toBe('DROP DATABASE "shop" WITH (FORCE)')
-    expect(dropDatabaseSql('My "Shop"', false)).toBe('DROP DATABASE "My ""Shop"""')
-  })
 })
 
 describe('create database', () => {

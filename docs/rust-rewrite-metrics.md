@@ -66,7 +66,7 @@ md5 `6d9d227b...`).
 | Throughput, `/api/v1/query`, 16 connections | **1,542 req/s** | 1,116 req/s | 1.4× more |
 | CLI `status`, p50 | **6.61 ms** | 21.90 ms (`bun cli/powview.ts`) | 3.3× faster |
 | Source | 83,233 Rust lines in 168 files | 45,458 TS/TSX lines in 224 files (UI and client only) | — |
-| Tests | 754 `cargo test` | 681 `bun test` (UI/launcher) | — |
+| Tests | 753 `cargo test` | 674 `bun test` (UI/launcher) | — |
 
 Notes:
 
@@ -914,8 +914,8 @@ Removed from the working tree:
 | TypeScript/TSX lines | 65,739 in 331 files | **45,458 in 224 files** (−20,281, −30.9%) |
 | Rust lines | 83,224 in 159 files | **83,233 in 168 files** |
 | Total application lines | 148,963 | **128,691** (−13.6%) |
-| `bun test` | 1,610 | **681** |
-| `cargo test --workspace` | 752 | **754** |
+| `bun test` | 1,610 | **674** |
+| `cargo test --workspace` | 752 | **753** |
 | `node_modules` | 827 MB | **811 MB** |
 
 Why not half: the React UI is 30,885 lines of the remaining TypeScript (plus

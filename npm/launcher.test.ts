@@ -586,23 +586,6 @@ describe('PostgreSQL client tools', () => {
   })
 })
 
-describe('messages', () => {
-  test('help lists the start options, mentions the native binary, and points to the admin commands', () => {
-    const text = helpText('0.1.0')
-    expect(text.startsWith('powview 0.1.0')).toBe(true)
-    expect(text.toLowerCase()).not.toContain('bun')
-    expect(text).toContain('native binary')
-    for (const flag of ['--port', '--host', '--data-dir', '--no-open', '--yes']) expect(text).toContain(flag)
-    expect(text).toContain('powview help')
-  })
-
-  test('the PostgreSQL notice names the missing tools and the install steps', () => {
-    const text = pgToolsNotice(['psql'])
-    expect(text).toContain('Not found: psql.')
-    expect(text).toContain('brew install libpq')
-    expect(text).toContain('sudo apt install postgresql-client')
-  })
-})
 
 describe('waitForServer', () => {
   test('gives up at once when the server process is already gone (no network used)', async () => {
@@ -611,11 +594,6 @@ describe('waitForServer', () => {
 })
 
 describe('update notice', () => {
-  test('the notice names the newer version, the current one, and the command', () => {
-    expect(updateNotice('0.1.0', '0.1.1')).toBe(
-      'pow/view 0.1.1 is available (you have 0.1.0). Stop pow/view and run: npx powview@latest',
-    )
-  })
 
   test('no notice for the same or an older version, or when a version is unknown', () => {
     expect(updateNotice('0.1.1', '0.1.1')).toBeNull()

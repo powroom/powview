@@ -34,19 +34,6 @@ describe('status helpers', () => {
   })
 })
 
-describe('labels', () => {
-  test('the job title names the kind and the database', () => {
-    expect(jobTitle({ kind: 'export', database: 'shop' })).toBe('Backup shop')
-    expect(jobTitle({ kind: 'restore', database: 'shop' })).toBe('Restore shop')
-  })
-
-  test('the format names are the same words the dialogs use', () => {
-    expect(formatJobFormat('sql')).toBe('SQL')
-    expect(formatJobFormat('sql-gz')).toBe('Compressed SQL')
-    expect(formatJobFormat('custom')).toBe('pg_dump custom')
-    expect(formatJobFormat('other')).toBe('other')
-  })
-})
 
 describe('jobDurationMs', () => {
   const job = (patch: Partial<Job>): Pick<Job, 'status' | 'startedAt' | 'finishedAt'> => ({

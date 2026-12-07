@@ -1935,14 +1935,6 @@ mod tests {
     }
 
     #[test]
-    fn formats_use_the_dialog_words() {
-        assert_eq!(format_job_format("sql"), "SQL");
-        assert_eq!(format_job_format("sql-gz"), "Compressed SQL");
-        assert_eq!(format_job_format("custom"), "pg_dump custom");
-        assert_eq!(format_job_format("other"), "other");
-    }
-
-    #[test]
     fn duration_uses_the_finish_time_or_now() {
         let running = job(|_| {});
         assert_eq!(

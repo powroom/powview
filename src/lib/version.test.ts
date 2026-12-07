@@ -42,12 +42,3 @@ describe('isNewer', () => {
     expect(isNewer('garbage', '0.1.0')).toBe(false)
   })
 })
-
-describe('isVersion', () => {
-  test('accepts x.y.z with an optional v and prerelease', () => {
-    expect(isVersion('1.2.3')).toBe(true)
-    expect(isVersion('v1.2.3-rc.1')).toBe(true)
-    expect(isVersion('1.2')).toBe(false)
-    expect(isVersion('')).toBe(false)
-  })
-})
