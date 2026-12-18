@@ -5,6 +5,8 @@ Thanks for helping. Bug reports, ideas, and pull requests are all welcome.
 ## Before you start
 
 - For a bug or an idea, open an issue first, so we can agree on the approach before you write code.
+- Before you work on an issue, ask in it to be assigned, and wait until a maintainer assigns it to you.
+- A pull request must link the issue assigned to you with a closing keyword, for example `Fixes #12`. Pull requests without one are closed automatically.
 - For a security problem, do not open an issue: see [SECURITY.md](SECURITY.md).
 
 ## Set up and run

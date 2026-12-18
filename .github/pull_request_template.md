@@ -1,6 +1,6 @@
 ## What does this change?
 
-<!-- A short description, and the issue it fixes (for example "Fixes #12"). -->
+<!-- A short description, and the issue assigned to you that it fixes, for example "Fixes #12". Without it the pull request is closed automatically. -->
 
 ## How did you test it?
 

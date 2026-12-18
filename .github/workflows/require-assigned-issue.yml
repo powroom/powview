@@ -1,0 +1,70 @@
+# Closes a pull request from outside the maintainers unless it links, with a closing keyword such as
+# "Fixes #12", an issue that is assigned to its author.
+#
+# Owners, organization members, collaborators and bots are not checked. Only new pull requests are
+# checked, so a maintainer can reopen one that was closed.
+#
+# pull_request_target runs this file from the default branch with a token that can write, so it
+# never checks out or runs code from the pull request.
+
+name: Require an assigned issue
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    if: >-
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+      && github.event.pull_request.user.type == 'User'
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const number = context.payload.pull_request.number
+            const author = context.payload.pull_request.user.login
+
+            const { repository } = await github.graphql(
+              `query ($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $number) {
+                    closingIssuesReferences(first: 20) {
+                      nodes {
+                        number
+                        assignees(first: 20) { nodes { login } }
+                      }
+                    }
+                  }
+                }
+              }`,
+              { owner, repo, number },
+            )
+            const linked = repository.pullRequest.closingIssuesReferences.nodes
+            const assigned = linked.filter((issue) => issue.assignees.nodes.some((user) => user.login === author))
+
+            if (assigned.length > 0) {
+              core.info(`#${number} fixes ${assigned.map((issue) => `#${issue.number}`).join(', ')}, assigned to ${author}.`)
+              return
+            }
+
+            const reason =
+              linked.length === 0
+                ? 'it does not link an issue with a closing keyword such as `Fixes #12`'
+                : `the issue it links (${linked.map((issue) => `#${issue.number}`).join(', ')}) is not assigned to @${author}`
+            const text = [
+              `Closed automatically: ${reason}.`,
+              '',
+              'Pull requests are accepted for issues assigned to their author. Ask in the issue to be assigned, then open a new pull request that links it. See CONTRIBUTING.md.',
+            ].join('\n')
+
+            await github.rest.issues.createComment({ owner, repo, issue_number: number, body: text })
+            await github.rest.pulls.update({ owner, repo, pull_number: number, state: 'closed' })
+            core.info(`Closed #${number}: ${reason}.`)
