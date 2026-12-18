@@ -1,5 +1,6 @@
 # Closes a pull request from outside the maintainers unless it links, with a closing keyword such as
-# "Fixes #12", an issue that is assigned to its author.
+# "Fixes #12", an issue in this repository that is assigned to its author. Issues from other
+# repositories do not count: anyone can assign themselves an issue in a repository they own.
 #
 # Owners, organization members, collaborators and bots are not checked. Only new pull requests are
 # checked, so a maintainer can reopen one that was closed.
@@ -31,6 +32,7 @@ jobs:
             const repo = context.repo.repo
             const number = context.payload.pull_request.number
             const author = context.payload.pull_request.user.login
+            const fullName = context.payload.repository.full_name
 
             const { repository } = await github.graphql(
               `query ($owner: String!, $repo: String!, $number: Int!) {
@@ -39,6 +41,7 @@ jobs:
                     closingIssuesReferences(first: 20) {
                       nodes {
                         number
+                        repository { nameWithOwner }
                         assignees(first: 20) { nodes { login } }
                       }
                     }
@@ -47,7 +50,9 @@ jobs:
               }`,
               { owner, repo, number },
             )
-            const linked = repository.pullRequest.closingIssuesReferences.nodes
+            const linked = repository.pullRequest.closingIssuesReferences.nodes.filter(
+              (issue) => issue.repository.nameWithOwner === fullName,
+            )
             const assigned = linked.filter((issue) => issue.assignees.nodes.some((user) => user.login === author))
 
             if (assigned.length > 0) {
@@ -57,7 +62,7 @@ jobs:
 
             const reason =
               linked.length === 0
-                ? 'it does not link an issue with a closing keyword such as `Fixes #12`'
+                ? 'it does not link an issue in this repository with a closing keyword such as `Fixes #12`'
                 : `the issue it links (${linked.map((issue) => `#${issue.number}`).join(', ')}) is not assigned to @${author}`
             const text = [
               `Closed automatically: ${reason}.`,
