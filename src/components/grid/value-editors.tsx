@@ -115,7 +115,12 @@ function formatTemporal(kind: ValueKind, typeName: string, t: Temporal): string 
 /** "Now" in the shape of the column type (time zones: your own offset). */
 function nowText(kind: ValueKind, typeName: string): string {
   const d = new Date()
-  return formatTemporal(kind, typeName, { date: localDate(d), time: localTime(d), frac: '', offset: localOffsetForDate(d) })
+  return formatTemporal(kind, typeName, {
+    date: localDate(d),
+    time: localTime(d),
+    frac: '',
+    offset: localOffsetForDate(d),
+  })
 }
 
 /** For values with a time zone: the same moment in the browser's time zone, when that differs. */
@@ -291,9 +296,10 @@ export function TemporalPicker({
   const parsed = parseTemporal(value)
   const t: Temporal = parsed ?? { date: '', time: '', frac: '', offset: '' }
   const selected = t.date ? new Date(`${t.date}T00:00:00`) : undefined
-  // read once per mount: the picker's year range does not need to follow the clock while it is open
-  const [thisYear] = useState(() => new Date().getFullYear())
-  const zone = withZone(typeName) ? t.offset || localOffsetForDate(new Date()) : null
+  // read once per mount: the year range and the default offset do not need to follow the clock while it is open
+  const [now] = useState(() => new Date())
+  const thisYear = now.getFullYear()
+  const zone = withZone(typeName) ? t.offset || localOffsetForDate(now) : null
   // the shown month follows what is typed in the field (and the picks)
   const [month, setMonth] = useState<Date>(() => selected ?? new Date())
   const selectedKey = t.date
