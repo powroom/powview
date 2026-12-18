@@ -26,7 +26,8 @@ export function OverflowList({
 }) {
   const [first, ...rest] = items
   if (first === undefined) return null
-  if (rest.length === 0) return <span className={cn('block wrap-anywhere', className)}>{first}</span>
+  if (rest.length === 0)
+    return <span className={cn('block whitespace-normal wrap-break-word leading-snug', className)}>{first}</span>
 
   return (
     <span className={cn('flex min-w-0 items-center gap-1.5', className)}>

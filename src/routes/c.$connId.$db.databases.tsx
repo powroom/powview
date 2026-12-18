@@ -141,7 +141,9 @@ function DatabasesPage() {
                           </span>
                         </TableCell>
                         <TableCell className="hidden text-muted-foreground sm:table-cell">
-                          <span className="block max-w-32 wrap-anywhere">{d.owner}</span>
+                          <span className="block max-w-32 whitespace-normal wrap-break-word leading-snug">
+                            {d.owner}
+                          </span>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {formatBytes(d.size)}

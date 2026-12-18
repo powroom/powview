@@ -66,8 +66,10 @@ function ActivityRow({ entry }: { entry: AuditEntry }) {
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">{timeAgo(entry.at)}</TableCell>
-      <TableCell className="max-w-[8rem] wrap-anywhere">{entry.actor}</TableCell>
-      <TableCell className="max-w-[8rem] wrap-anywhere">{entry.connectionName}</TableCell>
+      <TableCell className="max-w-[8rem] whitespace-normal wrap-break-word leading-snug">{entry.actor}</TableCell>
+      <TableCell className="max-w-[8rem] whitespace-normal wrap-break-word leading-snug">
+        {entry.connectionName}
+      </TableCell>
       <TableCell className="whitespace-nowrap capitalize">{entry.access}</TableCell>
       <TableCell className="max-w-[10rem]">
         {entry.ok ? (
