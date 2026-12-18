@@ -35,7 +35,7 @@ You may use AI tools, as long as a person stays responsible for the result:
 - Keep issues short and specific: trim generated text to what a maintainer needs.
 - Pull requests opened by automated agents without a person behind them are not accepted.
 
-Issues and pull requests that do not follow this are closed without review. If anyone outside the maintainers opens 3 or more issues or pull requests within one hour, they are closed automatically and labeled `spam`.
+Issues and pull requests that do not follow this are closed without review. Each person outside the maintainers can open 2 issues or pull requests per hour. The 3rd and later ones within that hour are closed automatically and labeled `spam`.
 
 ## License
 

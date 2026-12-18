@@ -1,5 +1,6 @@
-# Closes the issues and pull requests of anyone who opens 3 or more of them within one hour, and
-# labels them `spam`. The account is not blocked: maintainers decide that by hand.
+# When someone opens 3 or more issues and pull requests within one hour, closes the 3rd and later
+# ones and labels them `spam`; the first 2 stay open. The account is not blocked: maintainers
+# decide that by hand.
 #
 # Everyone counts, contributors included, except owners, organization members, collaborators
 # and bots.
@@ -56,10 +57,19 @@ jobs:
                 since: since.toISOString(),
                 per_page: 100,
               })
-            ).filter((item) => new Date(item.created_at) >= since)
+            )
+              .filter((item) => new Date(item.created_at) >= since)
+              .sort((a, b) => a.number - b.number)
 
             core.info(`${author} opened ${recent.length} issues and pull requests since ${since.toISOString()}.`)
-            if (recent.length < limit) return
+            // Everything from the limit on is over it. A burst can skip runs (concurrency keeps
+            // one pending run), so each run handles every item over the limit, not only its own.
+            // An item that already has the label was handled before; if a maintainer reopened it,
+            // it stays open.
+            const over = recent
+              .slice(limit - 1)
+              .filter((item) => item.state === 'open' && !item.labels.some((l) => (l.name ?? l) === label))
+            if (over.length === 0) return
 
             try {
               await github.rest.issues.createLabel({
@@ -75,12 +85,12 @@ jobs:
             }
 
             const text = [
-              `Closed automatically: ${author} opened ${recent.length} issues and pull requests within one hour.`,
+              `Closed automatically: at most ${limit - 1} issues and pull requests per person per hour stay open, and ${author} opened more.`,
               '',
               'Please read CONTRIBUTING.md before opening more. If this was a mistake, reply here and a maintainer will reopen it.',
             ].join('\n')
 
-            for (const item of recent.filter((item) => item.state === 'open')) {
+            for (const item of over) {
               await github.rest.issues.createComment({ owner, repo, issue_number: item.number, body: text })
               await github.rest.issues.addLabels({ owner, repo, issue_number: item.number, labels: [label] })
               if (item.pull_request) {
