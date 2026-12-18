@@ -68,8 +68,7 @@ type and the 404.
 
 Every version below was checked on crates.io and docs.rs (docs page returns
 HTTP 200) before it was pinned in `crates/Cargo.toml`. The lockfile resolved the
-same versions for every active crate; `rust-embed` is pinned but not yet in the
-lock because nothing uses it yet.
+same versions for every crate.
 
 | Crate              | Version     | Use / features                                                           |
 | ------------------ | ----------- | ------------------------------------------------------------------------ |
@@ -104,9 +103,9 @@ Notes on deliberate choices:
 - `russh` requires either `ring` or `aws-lc-rs`. `ring` matches sqlx's rustls
   backend and avoids a second crypto implementation (`aws-lc-sys`); `rsa` and
   `flate2` keep RSA host/user keys and zlib working.
-- `rust-embed` (and the cryptographic crates other than argon2) are declared as
-  workspace dependencies now so the versions are agreed and pinned; they enter
-  `Cargo.lock` and the binary when the code that uses them lands.
+- `rust-embed` and the cryptographic crates were declared as workspace
+  dependencies before the code that uses them, so the versions were agreed and
+  pinned up front; all of them are now in `Cargo.lock` and the binary.
 
 ---
 

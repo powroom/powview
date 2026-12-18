@@ -176,23 +176,24 @@ js_number}` (more exact than a `Number()` port, e.g. signed hex is NaN),
   `/api/auth/{login,setup,logout,password}` paths answer 404. The HTTP layer
   therefore mounts only `GET /api/auth/state` and
   `POST /api/auth/reset-password`, exactly like `auth-api.server.ts`.
-  `AuthStore::{sign_in, set_up_first_admin, change_own_password}` exist
-  for the new REST endpoints that replace the RPC (next wave, before the
-  frontend port).
+  Browser sign-in, setup, logout and password change are REST routes:
+  `GET /api/session` and `POST /api/session/login`, `/setup`, `/logout`
+  and `/password`, backed by `AuthStore::sign_in`, `set_up_first_admin`
+  and `change_own_password`. The `/api/auth/*` paths above are unchanged.
 - `/healthz` and `/api/v1/openapi.json` are Rust-only additions;
   the reference answers the OpenAPI path with 401 from its v1 gate.
 - ETag is FNV-1a 64 instead of Bun's wyhash; the `"<lowercase hex>"` format,
   strong comparison, `W/`, `*` and 304 semantics match. Verified against
   Bun with real precompressed `.br`/`.gz` bytes (headers and body bytes
   identical).
-- No dynamic compression yet: only precompressed static siblings are
-  served, and no mounted response exceeded the reference's 1 KB threshold.
-  FOLLOW-UP: a tower-http `CompressionLayer` matched to the reference's
-  threshold and encodings before the first large dynamic route.
-- Bun's global `maxRequestBodySize` (200 MB, 2048 MB when import is allowed)
-  and 255 s idle timeout are not enforced; JSON bodies have the exact 1 MB
-  `body_too_large` cap. FOLLOW-UP: `DefaultBodyLimit` at the reference's
-  value when the upload routes land.
+- Dynamic responses are gzipped by a tower-http `CompressionLayer` with the
+  reference's predicate (`http::compression_layer`): 1 KB threshold,
+  text-like types, q values and `Vary: Accept-Encoding`. Static assets keep
+  their precompressed `.br`/`.gz` siblings and are never recompressed.
+- The global body limit is `DefaultBodyLimit` at the reference's
+  `maxRequestBodySize`: the larger of the import and restore limits
+  (`config::request_body_limit_bytes`). JSON bodies keep the exact 1 MB
+  `body_too_large` cap. Bun's 255 s idle timeout is not enforced.
 - The environment (`POWVIEW_AUTH`, `POWVIEW_SESSION_DAYS`,
   `POWVIEW_SECURE_COOKIES`, `POWVIEW_TRUST_PROXY`, `POWVIEW_ADMIN_USER`) is
   captured at startup; the reference rereads it per request. Only differs
