@@ -5,7 +5,7 @@
 //!
 //! Filter and search values are written as dollar-quoted text literals ([`crate::literal`]) instead
 //! of bind parameters, because dynamic result sets go through the simple protocol (see
-//! `docs/rust-spikes.md`, "Review decision"). PostgreSQL coerces an unknown-typed text literal
+//! `docs/compatibility.md`, "Review decision"). PostgreSQL coerces an unknown-typed text literal
 //! exactly like an unknown-typed text bind parameter, so comparisons, casts and errors are
 //! unchanged. Identifiers always go through [`quote_ident`].
 //!

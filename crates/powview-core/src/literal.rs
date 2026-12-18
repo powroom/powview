@@ -13,11 +13,11 @@
 //!
 //! - identifiers: schema, table, filter column, sort column, search columns;
 //! - text: every filter value and the LIKE pattern of `contains`,
-//! `not_contains`, `starts_with`, `ends_with` and the search box;
+//!   `not_contains`, `starts_with`, `ends_with` and the search box;
 //! - text arrays: the `in` operator (`col::text = ANY($1::text[])`);
 //! - integers: `LIMIT` and `OFFSET` (page size and page);
 //! - booleans and NULL: row edit values and primary keys use `Cell`, which is
-//! `string | boolean | null` (the SQL editor does not; it passes user SQL).
+//!   `string | boolean | null` (the SQL editor does not; it passes user SQL).
 //!
 //! Dates and timestamps are not special: the reference sends every filter value as a text
 //! parameter, so a date filter is a text literal that PostgreSQL coerces to the column type. The

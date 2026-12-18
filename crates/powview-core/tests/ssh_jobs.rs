@@ -1,7 +1,7 @@
 //! Live export and restore jobs through an SSH tunnel.
 //!
 //! `pg_target` over a real SSH tunnel was never exercised live (see
-//! `docs/rust-rewrite-decisions.md`): the no-SSH path and the tunnel manager
+//! `docs/architecture.md`): the no-SSH path and the tunnel manager
 //! were covered separately, but no test ran `pg_dump`/`psql` through
 //! `TunnelManager::ensure_tunnel`. This test closes the gap: it exports a
 //! schema through the tunnel, restores the bytes into a fresh database through

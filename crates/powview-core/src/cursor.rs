@@ -2,7 +2,7 @@
 //!
 //! A cursor needs a transaction, so the helper opens one when the caller is not already inside one;
 //! a cursor that the caller opened a transaction for joins it. Results are read through
-//! [`sqlx::raw_sql`], like every dynamic result set (see `docs/rust-spikes.md`).
+//! [`sqlx::raw_sql`], like every dynamic result set (see `docs/compatibility.md`).
 //!
 //! `CALL` and `readOnly` need the real `readyForQuery` transaction status, which sqlx does not
 //! expose; [`crate::execute`] tracks it and passes `in_transaction` here.

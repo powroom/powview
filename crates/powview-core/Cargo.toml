@@ -14,7 +14,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 # Auth files and sessions. Every version below was checked on
-# docs.rs before it was added; see docs/rust-spikes.md for the pinned base.
+# docs.rs before it was added; see docs/compatibility.md for the pinned base.
 base64 = "0.22.1"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 getrandom = { version = "0.4.3", features = ["std"] }

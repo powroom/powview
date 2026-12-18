@@ -49,7 +49,8 @@ struct SpikeConfig {
 }
 
 fn required(name: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-    std::env::var(name).map_err(|_| format!("{name} must be set (see docs/rust-spikes.md)").into())
+    std::env::var(name)
+        .map_err(|_| format!("{name} must be set (see docs/compatibility.md)").into())
 }
 
 impl SpikeConfig {
@@ -193,7 +194,7 @@ async fn query_through_tunnel(
 }
 
 #[tokio::test]
-#[ignore = "spike C: needs the sshd + postgres fixture (see docs/rust-spikes.md)"]
+#[ignore = "spike C: needs the sshd + postgres fixture (see docs/compatibility.md)"]
 async fn direct_tcpip_reaches_postgres_and_matches_the_pinned_host_key()
 -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config = SpikeConfig::from_env()?;
@@ -204,7 +205,7 @@ async fn direct_tcpip_reaches_postgres_and_matches_the_pinned_host_key()
 }
 
 #[tokio::test]
-#[ignore = "spike C: needs the sshd + postgres fixture (see docs/rust-spikes.md)"]
+#[ignore = "spike C: needs the sshd + postgres fixture (see docs/compatibility.md)"]
 async fn a_changed_host_key_is_rejected() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config = SpikeConfig::from_env()?;
     // A syntactically valid SHA-256 fingerprint that is not the fixture's key.
