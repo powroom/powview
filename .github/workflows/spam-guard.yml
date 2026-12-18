@@ -1,17 +1,11 @@
 # Closes the issues and pull requests of anyone who opens 3 or more of them within one hour, and
-# blocks that account from the powroom organization.
+# labels them `spam`. The account is not blocked: maintainers decide that by hand.
 #
-# Owners, organization members, collaborators, contributors whose commits are already in the
-# repository, and bots are never counted.
+# Everyone counts, contributors included, except owners, organization members, collaborators
+# and bots.
 #
-# Needs a GitHub App installed on the organization with these permissions:
-#   Repository: Issues (read and write), Pull requests (read and write)
-#   Organization: Blocking users (read and write)
-# Store its client ID as the repository variable SPAM_GUARD_CLIENT_ID and its private key as the
-# repository secret SPAM_GUARD_PRIVATE_KEY.
-#
-# pull_request_target runs this file from the default branch with access to secrets, so it never
-# checks out or runs code from the pull request.
+# pull_request_target runs this file from the default branch with a token that can write, so it
+# never checks out or runs code from the pull request.
 
 name: Spam guard
 
@@ -21,7 +15,9 @@ on:
   pull_request_target:
     types: [opened]
 
-permissions: {}
+permissions:
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: spam-guard-${{ github.event.issue.user.login || github.event.pull_request.user.login }}
@@ -31,32 +27,22 @@ jobs:
   guard:
     runs-on: ubuntu-latest
     if: >-
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"]'),
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
         github.event.issue.author_association || github.event.pull_request.author_association)
       && (github.event.issue.user.type || github.event.pull_request.user.type) == 'User'
     steps:
-      - uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          client-id: ${{ vars.SPAM_GUARD_CLIENT_ID }}
-          private-key: ${{ secrets.SPAM_GUARD_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-issues: write
-          permission-pull-requests: write
-          permission-organization-user-blocking: write
-
       - uses: actions/github-script@v9
         env:
           LIMIT: '3'
           WINDOW_MINUTES: '60'
+          LABEL: spam
         with:
-          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const owner = context.repo.owner
             const repo = context.repo.repo
             const author = (context.payload.issue ?? context.payload.pull_request).user.login
             const limit = Number(process.env.LIMIT)
+            const label = process.env.LABEL
             const since = new Date(Date.now() - Number(process.env.WINDOW_MINUTES) * 60_000)
 
             // The issues list includes pull requests. `since` filters by last update, so the
@@ -75,14 +61,28 @@ jobs:
             core.info(`${author} opened ${recent.length} issues and pull requests since ${since.toISOString()}.`)
             if (recent.length < limit) return
 
+            try {
+              await github.rest.issues.createLabel({
+                owner,
+                repo,
+                name: label,
+                color: 'b60205',
+                description: 'Closed automatically by the spam guard',
+              })
+            } catch (error) {
+              // 422: the label already exists.
+              if (error.status !== 422) throw error
+            }
+
             const text = [
               `Closed automatically: ${author} opened ${recent.length} issues and pull requests within one hour.`,
               '',
-              'If this was a mistake, contact the maintainers.',
+              'Please read CONTRIBUTING.md before opening more. If this was a mistake, reply here and a maintainer will reopen it.',
             ].join('\n')
 
             for (const item of recent.filter((item) => item.state === 'open')) {
               await github.rest.issues.createComment({ owner, repo, issue_number: item.number, body: text })
+              await github.rest.issues.addLabels({ owner, repo, issue_number: item.number, labels: [label] })
               if (item.pull_request) {
                 await github.rest.pulls.update({ owner, repo, pull_number: item.number, state: 'closed' })
               } else {
@@ -95,14 +95,4 @@ jobs:
                 })
               }
               core.info(`Closed #${item.number}.`)
-            }
-
-            try {
-              await github.rest.orgs.blockUser({ org: owner, username: author })
-              core.info(`Blocked ${author} from ${owner}.`)
-            } catch (error) {
-              // 422: the organization cannot block this account, for example because it is
-              // already blocked.
-              if (error.status !== 422) throw error
-              core.warning(`${author} was not blocked: ${error.message}`)
             }
