@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  isActiveJob,
-  isJobId,
-  isTerminalJob,
-  jobDurationMs,
-  JOB_STATUSES,
-  type Job,
-} from './jobs'
+import { isActiveJob, isJobId, isTerminalJob, jobDurationMs, JOB_STATUSES, type Job } from './jobs'
 
 describe('isJobId', () => {
   test('accepts the UUID the server makes', () => {
@@ -31,7 +24,6 @@ describe('status helpers', () => {
     }
   })
 })
-
 
 describe('jobDurationMs', () => {
   const job = (patch: Partial<Job>): Pick<Job, 'status' | 'startedAt' | 'finishedAt'> => ({

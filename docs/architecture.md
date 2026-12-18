@@ -68,7 +68,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - Truncation that would split a surrogate pair drops the astral character
   instead (Rust strings cannot hold lone surrogates): SQL previews, audit SQL.
 - YAML merge keys (`<<`) merge with standard precedence; Bun's quirky merged
-  key *order* is not replicated (values and validation outcomes are exact).
+  key _order_ is not replicated (values and validation outcomes are exact).
 - CSV delimiter sniffing reads the first 64K UTF-16 units; beyond a 64K
   first line the reference window is transport-chunk-dependent and cannot
   match exactly.
@@ -87,7 +87,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - Counts decode to `i64`, not lossy JS `number`: identical below 2^53,
   exact above it (unreachable in practice).
 - Activity/health timestamps render in SQL (`to_char(... AT TIME ZONE 'UTC',
-  ISO)`), proven byte-identical to `toISOString()` (millis truncation and
+ISO)`), proven byte-identical to `toISOString()` (millis truncation and
   zero-padding included) against PostgreSQL 17.
 - `pg_stat_activity` rows with a missing name field cannot happen; `blocked_by`
   decodes non-optional like the reference assumes (an empty array, never null).
@@ -138,7 +138,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - Reused from the core layer rather than duplicated: `store::redact_secrets`
   (checked against `redact.ts`), `literal::quote_ident`, the `text` JS
   trim and length helpers, `config::{restore_limit_mb, pg_dump, pg_bin,
-  js_number}` (more exact than a `Number()` port, e.g. signed hex is NaN),
+js_number}` (more exact than a `Number()` port, e.g. signed hex is NaN),
   `tunnel`, `pool` and `url::form_urlencoded`.
 
 ## Agent query, table export and access
@@ -208,8 +208,7 @@ by review, oracle tests, or live runs). Entries are newest-last per area.
 - Unknown `/api/*` paths and malformed percent-escapes under `/api/*` answer
   a JSON 404 where the reference's SPA fallback answers an HTML 404 or an
   empty 400.
-- `http-body 1.1.0` is pinned: axum otherwise adds `Content-Length: 0` to a
-  304. `rust-embed` (pinned from the start) serves the SPA.
+- `http-body 1.1.0` is pinned: axum otherwise adds `Content-Length: 0` to a 304. `rust-embed` (pinned from the start) serves the SPA.
 - `store::redact_secrets` became `pub` (visibility only) so 500 bodies are
   redacted the way the reference redacts them.
 

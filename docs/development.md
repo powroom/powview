@@ -167,16 +167,16 @@ After the first release only, make the package public. On GitHub, open **Package
 
 ## Checks and guardrails
 
-| Command             | What it does                                       |
-| ------------------- | -------------------------------------------------- |
-| `bun check`         | TypeScript type check (the `typecheck` script).    |
-| `bun run lint`      | oxlint with `--deny-warnings`. Target: 0 problems. |
-| `bun test`          | Unit tests in `src`, `cli`, `scripts`, and `npm`.  |
-| `bun run fmt`       | Formats the code with `bun fmt`.                   |
-| `bun run fmt:check` | Checks the formatting without changing files.      |
-| `cargo fmt --all -- --check` | Rust formatting (run in `crates`).       |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints. |
-| `cargo test --workspace --no-fail-fast` | Rust unit, router, and integration tests. |
+| Command                                                 | What it does                                       |
+| ------------------------------------------------------- | -------------------------------------------------- |
+| `bun check`                                             | TypeScript type check (the `typecheck` script).    |
+| `bun run lint`                                          | oxlint with `--deny-warnings`. Target: 0 problems. |
+| `bun test`                                              | Unit tests in `src`, `cli`, `scripts`, and `npm`.  |
+| `bun run fmt`                                           | Formats the code with `bun fmt`.                   |
+| `bun run fmt:check`                                     | Checks the formatting without changing files.      |
+| `cargo fmt --all -- --check`                            | Rust formatting (run in `crates`).                 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints.                                        |
+| `cargo test --workspace --no-fail-fast`                 | Rust unit, router, and integration tests.          |
 
 The format options are in `bunfig.toml`: line width 120, 2-space indent, no semicolons, single quotes, trailing commas everywhere, and parentheses around arrow function parameters.
 

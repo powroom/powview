@@ -323,7 +323,6 @@ class StringSchema extends Schema<string, string> {
   regex(pattern: RegExp, message?: string): this {
     return this.addCheck({ kind: 'regex', re: pattern, msg: message })
   }
-
 }
 
 class NumberSchema extends Schema<number, number> {
@@ -349,7 +348,6 @@ class NumberSchema extends Schema<number, number> {
   positive(message?: string): this {
     return this.addCheck({ kind: 'positive', msg: message })
   }
-
 }
 
 class BooleanSchema extends Schema<boolean, boolean> {
@@ -357,7 +355,6 @@ class BooleanSchema extends Schema<boolean, boolean> {
     if (typeof input !== 'boolean') return { value: input, issues: [invalidType('boolean', input)] }
     return { value: input, issues: [] }
   }
-
 }
 
 class NullSchema extends Schema<null, null> {
@@ -365,14 +362,12 @@ class NullSchema extends Schema<null, null> {
     if (input !== null) return { value: input, issues: [invalidType('null', input)] }
     return { value: input, issues: [] }
   }
-
 }
 
 class UnknownSchema extends Schema<unknown, unknown> {
   protected core(input: unknown): Run {
     return { value: input, issues: [] }
   }
-
 }
 
 class LiteralSchema<T extends string | number | boolean> extends Schema<T, T> {
@@ -389,7 +384,6 @@ class LiteralSchema<T extends string | number | boolean> extends Schema<T, T> {
     }
     return { value: input, issues: [] }
   }
-
 }
 
 class EnumSchema<T extends string> extends Schema<T, T> {
@@ -407,7 +401,6 @@ class EnumSchema<T extends string> extends Schema<T, T> {
     }
     return { value: input, issues: [] }
   }
-
 }
 
 class ArraySchema<E extends Schema<unknown, unknown>> extends Schema<Infer<E>[], InferInput<E>[]> {
@@ -434,7 +427,6 @@ class ArraySchema<E extends Schema<unknown, unknown>> extends Schema<Infer<E>[],
   max(length: number, message?: string): this {
     return this.addCheck({ kind: 'max', length: true, value: length, msg: message })
   }
-
 }
 
 export type Shape = Record<string, Schema<unknown, unknown>>
@@ -492,7 +484,6 @@ class ObjectSchema<S extends Shape> extends Schema<ObjectOutput<S>, ObjectInput<
     for (const key of Object.keys(mask) as K[]) shape[key] = this.shape[key]
     return new ObjectSchema(shape, this.strict)
   }
-
 }
 
 class RecordSchema<V extends Schema<unknown, unknown>> extends Schema<
@@ -514,7 +505,6 @@ class RecordSchema<V extends Schema<unknown, unknown>> extends Schema<
     }
     return { value: out, issues }
   }
-
 }
 
 class UnionSchema<T extends readonly Schema<unknown, unknown>[]> extends Schema<
@@ -537,7 +527,6 @@ class UnionSchema<T extends readonly Schema<unknown, unknown>[]> extends Schema<
     if (past.length === 1) return past[0]!
     return { value: input, issues: [issue('invalid_union', 'Invalid input')] }
   }
-
 }
 
 class OptionalSchema<O, I> extends Schema<O | undefined, I | undefined> {
@@ -553,7 +542,6 @@ class OptionalSchema<O, I> extends Schema<O | undefined, I | undefined> {
   _optionalIn(): boolean {
     return true
   }
-
 }
 
 class NullableSchema<O, I> extends Schema<O | null, I | null> {
@@ -569,7 +557,6 @@ class NullableSchema<O, I> extends Schema<O | null, I | null> {
   _optionalIn(): boolean {
     return this.inner._optionalIn()
   }
-
 }
 
 class DefaultSchema<O, I> extends Schema<Exclude<O, undefined>, I | undefined> {
@@ -592,7 +579,6 @@ class DefaultSchema<O, I> extends Schema<Exclude<O, undefined>, I | undefined> {
   _optionalIn(): boolean {
     return true
   }
-
 }
 
 class CatchSchema<O, I> extends Schema<O, I> {
@@ -612,7 +598,6 @@ class CatchSchema<O, I> extends Schema<O, I> {
   _optionalIn(): boolean {
     return this.inner._optionalIn()
   }
-
 }
 
 /** The schema builder. The names match zod's, so `s.object(...)` reads like `z.object(...)`. */

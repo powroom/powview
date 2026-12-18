@@ -770,7 +770,6 @@ export interface StatementsHealth {
   }[]
 }
 
-
 /** The database-health dialog payload. */
 export interface DatabaseHealth {
   /** When the statistics of the current database were last reset, as an ISO string */

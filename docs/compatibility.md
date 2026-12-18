@@ -11,11 +11,11 @@ lives under [`crates/`](../crates/) or in this document.
 
 ## Verdicts
 
-| Spike | Verdict | Summary |
-| --- | --- | --- |
-| A. argon2id hashes | **yes** | Bun's argon2id PHC strings verify with `argon2` 0.6.0 without a migration. |
+| Spike                 | Verdict                        | Summary                                                                                                                                                                                              |
+| --------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. argon2id hashes    | **yes**                        | Bun's argon2id PHC strings verify with `argon2` 0.6.0 without a migration.                                                                                                                           |
 | B. lossless text rows | **yes, with an open decision** | `sqlx::raw_sql` returns every value as PostgreSQL's text, byte-for-byte equal to `rawTypes`. Prepared statements return binary, so parameterized queries need a decision in the core implementation. |
-| C. SSH direct-tcpip | **yes** | russh 0.65.4 reaches PostgreSQL through an SSH channel; `Handler::check_server_key` is the host-key callback and its SHA-256 fingerprint matches OpenSSH's. |
+| C. SSH direct-tcpip   | **yes**                        | russh 0.65.4 reaches PostgreSQL through an SSH channel; `Handler::check_server_key` is the host-key callback and its SHA-256 fingerprint matches OpenSSH's.                                          |
 
 ---
 
@@ -71,31 +71,31 @@ HTTP 200) before it was pinned in `crates/Cargo.toml`. The lockfile resolved the
 same versions for every active crate; `rust-embed` is pinned but not yet in the
 lock because nothing uses it yet.
 
-| Crate | Version | Use / features |
-| --- | --- | --- |
-| axum | 0.8.9 | HTTP router, default features |
-| tokio | 1.54.1 | `full` (includes `process` for pg_dump/psql jobs) |
-| tower-http | 0.7.1 | `trace`; gzip compression is added in the HTTP layer |
-| sqlx | 0.9.1 | `default-features = false`, `postgres`, `runtime-tokio`, `tls-rustls` |
-| sqlx-postgres | 0.9.1 | resolved driver |
-| serde | 1.0.229 | `derive` (required by utoipa/serde_json) |
-| serde_json | 1.0.154 | tests (dev-dependency); also used transitively by axum/utoipa |
-| argon2 | 0.6.0 | password-hash PHC verification |
-| password-hash | 0.6.1 | resolved by argon2 |
-| phc | 0.6.1 | PHC string parser, re-exported by password-hash |
-| aes-gcm | 0.11.1 | pinned for the core; already in the lock via russh's crypto stack |
-| hmac | 0.13.0 | pinned for the core; already in the lock via russh's crypto stack |
-| sha2 | 0.11.3 | pinned for the core; already in the lock via russh/ssh-key |
-| russh | 0.65.4 | `default-features = false`, features `ring`, `rsa`, `flate2` |
-| ssh-key | 0.7.0-rc.12 | resolved by russh; fingerprints |
-| utoipa | 6.0.0 | OpenAPI 3.1 generation |
-| utoipa-gen | 6.0.1 | resolved derive macro |
-| clap | 4.6.10 | `derive`, `env` |
-| tracing | 0.1.44 | structured logs |
-| tracing-subscriber | 0.3.23 | `env-filter`; not in the original list, needed to install the subscriber |
-| rust-embed | 8.14.0 | pinned for the SPA; not activated in the probe |
-| tower | 0.5.3 | dev-dependency, `util` for router tests |
-| http-body-util | 0.1.5 | dev-dependency, test body collection |
+| Crate              | Version     | Use / features                                                           |
+| ------------------ | ----------- | ------------------------------------------------------------------------ |
+| axum               | 0.8.9       | HTTP router, default features                                            |
+| tokio              | 1.54.1      | `full` (includes `process` for pg_dump/psql jobs)                        |
+| tower-http         | 0.7.1       | `trace`; gzip compression is added in the HTTP layer                     |
+| sqlx               | 0.9.1       | `default-features = false`, `postgres`, `runtime-tokio`, `tls-rustls`    |
+| sqlx-postgres      | 0.9.1       | resolved driver                                                          |
+| serde              | 1.0.229     | `derive` (required by utoipa/serde_json)                                 |
+| serde_json         | 1.0.154     | tests (dev-dependency); also used transitively by axum/utoipa            |
+| argon2             | 0.6.0       | password-hash PHC verification                                           |
+| password-hash      | 0.6.1       | resolved by argon2                                                       |
+| phc                | 0.6.1       | PHC string parser, re-exported by password-hash                          |
+| aes-gcm            | 0.11.1      | pinned for the core; already in the lock via russh's crypto stack        |
+| hmac               | 0.13.0      | pinned for the core; already in the lock via russh's crypto stack        |
+| sha2               | 0.11.3      | pinned for the core; already in the lock via russh/ssh-key               |
+| russh              | 0.65.4      | `default-features = false`, features `ring`, `rsa`, `flate2`             |
+| ssh-key            | 0.7.0-rc.12 | resolved by russh; fingerprints                                          |
+| utoipa             | 6.0.0       | OpenAPI 3.1 generation                                                   |
+| utoipa-gen         | 6.0.1       | resolved derive macro                                                    |
+| clap               | 4.6.10      | `derive`, `env`                                                          |
+| tracing            | 0.1.44      | structured logs                                                          |
+| tracing-subscriber | 0.3.23      | `env-filter`; not in the original list, needed to install the subscriber |
+| rust-embed         | 8.14.0      | pinned for the SPA; not activated in the probe                           |
+| tower              | 0.5.3       | dev-dependency, `util` for router tests                                  |
+| http-body-util     | 0.1.5       | dev-dependency, test body collection                                     |
 
 Notes on deliberate choices:
 

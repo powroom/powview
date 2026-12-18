@@ -584,7 +584,6 @@ describe('PostgreSQL client tools', () => {
   })
 })
 
-
 describe('waitForServer', () => {
   test('gives up at once when the server process is already gone (no network used)', async () => {
     expect(await waitForServer('http://127.0.0.1:9/', { isGone: () => true })).toBe(false)
@@ -592,7 +591,6 @@ describe('waitForServer', () => {
 })
 
 describe('update notice', () => {
-
   test('no notice for the same or an older version, or when a version is unknown', () => {
     expect(updateNotice('0.1.1', '0.1.1')).toBeNull()
     expect(updateNotice('0.1.1', '0.1.0')).toBeNull()

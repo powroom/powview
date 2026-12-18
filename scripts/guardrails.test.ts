@@ -14,9 +14,7 @@ const needles = [
 
 const root = join(import.meta.dir, '..')
 const glob = new Bun.Glob('**/*.{ts,tsx}')
-const files = ['src', 'scripts'].flatMap((dir) =>
-  Array.from(glob.scanSync({ cwd: join(root, dir), absolute: true })),
-)
+const files = ['src', 'scripts'].flatMap((dir) => Array.from(glob.scanSync({ cwd: join(root, dir), absolute: true })))
 
 test('no suppression comments in app code', () => {
   const hits: string[] = []

@@ -82,7 +82,9 @@ async function walk(dir: string, prefix = ''): Promise<void> {
   }
 }
 await walk(outDir)
-const forbidden = shipped.filter((file) => file.path === 'start.js' || file.path.startsWith('dist/') || file.path.includes('node_modules'))
+const forbidden = shipped.filter(
+  (file) => file.path === 'start.js' || file.path.startsWith('dist/') || file.path.includes('node_modules'),
+)
 if (forbidden.length > 0) {
   throw new Error(`The npm package must not contain server code: ${forbidden.map((file) => file.path).join(', ')}`)
 }

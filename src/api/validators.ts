@@ -37,10 +37,7 @@ export function connectionValidators() {
 /** The connection form input, after validation. */
 export type ConnectionInput = Infer<ReturnType<typeof connectionValidators>['connectionInput']>
 
-
-
 /** `connections` takes ids or exact names. */
-
 
 /** The saved query inputs. The limits match saved-queries.server.ts (the server checks them again). */
 
@@ -49,7 +46,6 @@ export type ConnectionInput = Infer<ReturnType<typeof connectionValidators>['con
 /** A sort column, as the table page sends it. */
 
 /** The saved view inputs. The limits match saved-views.server.ts (the server checks them again). */
-
 
 /** The Roles draft. The server checks names, numbers, dates and passwords again. */
 
