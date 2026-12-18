@@ -25,6 +25,18 @@ bun check && bun run lint && bun fmt --check && bun test
 - Do not turn checks off with comments (`eslint-disable`, `@ts-ignore`, and similar): a test fails if you do.
 - Update the docs when the change affects users.
 
+## Using AI tools
+
+You may use AI tools, as long as a person stays responsible for the result:
+
+- Say in the issue or pull request which tool you used and for what.
+- Understand, run and test every change yourself, and be able to explain it in review.
+- Answer review comments yourself, not with generated replies.
+- Keep issues short and specific: trim generated text to what a maintainer needs.
+- Pull requests opened by automated agents without a person behind them are not accepted.
+
+Issues and pull requests that do not follow this are closed without review. Each person outside the maintainers can open 2 issues or pull requests per hour. The 3rd and later ones within that hour are closed automatically and labeled `spam`.
+
 ## License
 
 pow/view is licensed under the [Apache License 2.0](LICENSE). By sending a contribution, you agree that it is licensed under the same terms.
