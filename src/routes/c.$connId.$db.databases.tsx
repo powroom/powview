@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { DatabaseSheet } from '@/components/app/database-sheet'
+import { ClippedText } from '@/components/app/overflow'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -140,14 +141,14 @@ function DatabasesPage() {
                           </span>
                         </TableCell>
                         <TableCell className="hidden text-muted-foreground sm:table-cell">
-                          <span className="block max-w-32 truncate">{d.owner}</span>
+                          <span className="block max-w-32 wrap-anywhere">{d.owner}</span>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {formatBytes(d.size)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{d.sessions}</TableCell>
                         <TableCell className="hidden max-w-0 w-full text-muted-foreground md:table-cell">
-                          <span className="block truncate">{d.comment ?? ''}</span>
+                          {d.comment && <ClippedText label="Comment" text={d.comment} />}
                         </TableCell>
                       </TableRow>
                     ))}

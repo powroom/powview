@@ -1,0 +1,2 @@
+# Check out every text file with LF line endings, whatever core.autocrlf is set to.
+* text=auto eol=lf

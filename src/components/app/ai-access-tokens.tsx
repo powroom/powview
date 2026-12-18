@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { Box, EmptyLine } from '@/components/app/ai-access-activity'
 import { SCOPE_BADGE } from '@/components/app/ai-access-labels'
+import { OverflowList } from '@/components/app/overflow'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import { revokeTokenFn } from '@/api/tokens.functions'
@@ -102,7 +102,7 @@ function TokensTable({ onRevoke }: { onRevoke: (token: ApiTokenInfo) => void }) 
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                 </TableCell>
                 <TableCell className="max-w-[12rem]">
-                  <ConnectionList names={conns} tokenName={t.name} />
+                  <OverflowList items={conns} noun="connections" owner={t.name} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   {expiry.expired ? (
@@ -123,46 +123,6 @@ function TokensTable({ onRevoke }: { onRevoke: (token: ApiTokenInfo) => void }) 
         </TableBody>
       </Table>
     </Box>
-  )
-}
-
-/** First connection inline; the rest behind a "+N" button whose popover lists every name, so none stay hidden. */
-function ConnectionList({ names, tokenName }: { names: string[]; tokenName: string }) {
-  const [first, ...rest] = names
-  if (rest.length === 0)
-    return (
-      <div className="truncate" title={first}>
-        {first}
-      </div>
-    )
-
-  return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <span className="min-w-0 truncate" title={first}>
-        {first}
-      </span>
-      <Popover>
-        <PopoverTrigger
-          aria-label={`Show all ${names.length} connections for ${tokenName}`}
-          render={<Badge render={<button type="button" />} variant="outline" />}
-        >
-          +{rest.length}
-        </PopoverTrigger>
-        <PopoverPopup align="start" className="max-w-[min(20rem,calc(100vw-2rem))]">
-          <PopoverTitle className="mb-2 font-medium text-muted-foreground text-xs">
-            {names.length} connections
-          </PopoverTitle>
-          <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
-            {names.map((name, i) => (
-              // names can repeat ("Removed connection"), so the index keeps keys unique
-              <li className="break-words" key={`${i}-${name}`}>
-                {name}
-              </li>
-            ))}
-          </ul>
-        </PopoverPopup>
-      </Popover>
-    </div>
   )
 }
 

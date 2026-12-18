@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon, EllipsisIcon, KeyRoundIcon, LinkIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { ClippedText, OverflowList } from '@/components/app/overflow'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
@@ -177,12 +178,12 @@ export function StructureView({
                   <TableCell className="font-mono text-[13px] text-muted-foreground">
                     {c.type}
                     {c.enumValues && (
-                      <span
-                        className="mt-0.5 block max-w-xs truncate font-sans text-xs"
-                        title={c.enumValues.join(', ')}
-                      >
-                        {c.enumValues.join(' · ')}
-                      </span>
+                      <OverflowList
+                        className="mt-0.5 max-w-xs font-sans text-xs"
+                        items={c.enumValues}
+                        noun="values"
+                        owner={c.type}
+                      />
                     )}
                   </TableCell>
                   <TableCell>
@@ -192,20 +193,21 @@ export function StructureView({
                       <Badge variant="secondary">NOT NULL</Badge>
                     )}
                   </TableCell>
-                  <TableCell
-                    className="max-w-56 truncate font-mono text-muted-foreground text-xs"
-                    title={c.defaultValue ?? ''}
-                  >
-                    {c.identity === 'a'
-                      ? 'identity (always)'
-                      : c.identity === 'd'
-                        ? 'identity (by default)'
-                        : c.generated
-                          ? `generated: ${c.defaultValue}`
-                          : (c.defaultValue ?? '')}
+                  <TableCell className="max-w-56 font-mono text-muted-foreground text-xs">
+                    {c.identity === 'a' ? (
+                      'identity (always)'
+                    ) : c.identity === 'd' ? (
+                      'identity (by default)'
+                    ) : c.defaultValue ? (
+                      <ClippedText
+                        label={c.generated ? 'Generated as' : 'Default value'}
+                        popupClassName="font-mono text-xs"
+                        text={c.generated ? `generated: ${c.defaultValue}` : c.defaultValue}
+                      />
+                    ) : null}
                   </TableCell>
-                  <TableCell className="max-w-72 truncate text-muted-foreground text-xs" title={c.comment ?? ''}>
-                    {c.comment}
+                  <TableCell className="max-w-72 text-muted-foreground text-xs">
+                    {c.comment && <ClippedText label="Comment" text={c.comment} />}
                   </TableCell>
                   {editable && (
                     <TableCell className="py-0">

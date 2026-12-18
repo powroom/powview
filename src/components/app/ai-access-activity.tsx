@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { ClippedText } from '@/components/app/overflow'
 import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { auditQuery } from '@/lib/activity-queries'
 import { timeAgo } from '@/lib/format'
 import type { AuditEntry } from '@/lib/types'
@@ -66,32 +66,27 @@ function ActivityRow({ entry }: { entry: AuditEntry }) {
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">{timeAgo(entry.at)}</TableCell>
-      <TableCell className="max-w-[8rem] truncate">{entry.actor}</TableCell>
-      <TableCell className="max-w-[8rem] truncate">{entry.connectionName}</TableCell>
+      <TableCell className="max-w-[8rem] wrap-anywhere">{entry.actor}</TableCell>
+      <TableCell className="max-w-[8rem] wrap-anywhere">{entry.connectionName}</TableCell>
       <TableCell className="whitespace-nowrap capitalize">{entry.access}</TableCell>
       <TableCell className="max-w-[10rem]">
         {entry.ok ? (
           <Badge variant="success">OK</Badge>
         ) : (
-          <Badge className="max-w-full" title={entry.error} variant="error">
-            <span className="truncate">{entry.error ?? 'Failed'}</span>
+          <Badge className="max-w-full" variant="error">
+            {entry.error ? <ClippedText label="Error" text={entry.error} /> : 'Failed'}
           </Badge>
         )}
       </TableCell>
       {/* w-full with max-w-0: the cell takes whatever width is left and never pushes the table wider */}
       <TableCell className="w-full max-w-0">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button className="block w-full cursor-default truncate text-left font-mono text-xs" type="button" />
-            }
-          >
-            {oneLine}
-          </TooltipTrigger>
-          <TooltipPopup className="max-w-md whitespace-pre-wrap break-words font-mono text-xs">
-            {entry.sql}
-          </TooltipPopup>
-        </Tooltip>
+        <ClippedText
+          className="font-mono text-xs"
+          label="SQL"
+          popupClassName="font-mono text-xs"
+          shown={oneLine}
+          text={entry.sql}
+        />
       </TableCell>
     </TableRow>
   )
