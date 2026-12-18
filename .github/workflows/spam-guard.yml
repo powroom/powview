@@ -1,7 +1,8 @@
 # Closes the issues and pull requests of anyone who opens 3 or more of them within one hour, and
 # blocks that account from the powroom organization.
 #
-# Owners, organization members, collaborators and bots are never counted.
+# Owners, organization members, collaborators, contributors whose commits are already in the
+# repository, and bots are never counted.
 #
 # Needs a GitHub App installed on the organization with these permissions:
 #   Repository: Issues (read and write), Pull requests (read and write)
@@ -30,7 +31,7 @@ jobs:
   guard:
     runs-on: ubuntu-latest
     if: >-
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"]'),
         github.event.issue.author_association || github.event.pull_request.author_association)
       && (github.event.issue.user.type || github.event.pull_request.user.type) == 'User'
     steps:
