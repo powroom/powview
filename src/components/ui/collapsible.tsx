@@ -39,4 +39,4 @@ export function CollapsiblePanel({
   );
 }
 
-export { CollapsiblePrimitive };
+export { CollapsiblePrimitive, CollapsiblePanel as CollapsibleContent };

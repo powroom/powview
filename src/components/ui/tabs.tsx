@@ -110,4 +110,10 @@ export function TabsPanel({
   );
 }
 
-export { TabsPrimitive, type TabsSize, type TabsVariant };
+export {
+  TabsPrimitive,
+  TabsTab as TabsTrigger,
+  TabsPanel as TabsContent,
+  type TabsSize,
+  type TabsVariant,
+};

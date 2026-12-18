@@ -65,4 +65,4 @@ export function AccordionPanel({
   );
 }
 
-export { AccordionPrimitive };
+export { AccordionPrimitive, AccordionPanel as AccordionContent };

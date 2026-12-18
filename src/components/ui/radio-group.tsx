@@ -39,4 +39,4 @@ export function Radio({
   );
 }
 
-export { RadioGroupPrimitive, RadioPrimitive };
+export { RadioGroupPrimitive, RadioPrimitive, Radio as RadioGroupItem };
