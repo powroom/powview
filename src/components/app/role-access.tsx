@@ -184,7 +184,9 @@ export function RoleAccess({
                 <TableBody>
                   {rows.map(({ db: d, sw }) => (
                     <TableRow key={d.name}>
-                      <TableCell className="max-w-32 truncate font-medium">{d.name}</TableCell>
+                      <TableCell className="max-w-32 whitespace-normal wrap-break-word leading-snug font-medium">
+                        {d.name}
+                      </TableCell>
                       <TableCell className="text-end">
                         <Switch
                           aria-label={`Connect to ${d.name}`}

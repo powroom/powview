@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
+import { OverflowList } from '@/components/app/overflow'
 import { RoleSheet } from '@/components/app/role-sheet'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -128,7 +129,7 @@ function RolesPage() {
                         </TableCell>
                         <TableCell className="text-muted-foreground">{r.canLogin ? 'User' : 'Group'}</TableCell>
                         <TableCell className="hidden max-w-0 w-full text-muted-foreground md:table-cell">
-                          <span className="block truncate">{r.memberOf.join(', ')}</span>
+                          <OverflowList items={r.memberOf} noun="groups" owner={r.name} />
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{r.sessions}</TableCell>
                       </TableRow>
