@@ -23,7 +23,7 @@ bun check && bun run lint && bun fmt --check && bun test
 
 - Keep the change focused. One pull request, one topic.
 - Add or update tests for the behaviour you change. Tests must not need a database or the network.
-- UI text is plain English, without em dashes. Use the existing coss ui components.
+- UI text is plain English. Use the existing coss ui components.
 - Do not turn checks off with comments (`eslint-disable`, `@ts-ignore`, and similar): a test fails if you do.
 - Update the docs when the change affects users.
 
