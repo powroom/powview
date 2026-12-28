@@ -20,10 +20,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { toastManager } from '@/components/ui/toast'
+import { DUMP_FORMAT_LABELS } from '@/lib/db-export'
 import { countLabel, formatBytes, formatDuration } from '@/lib/format'
 import {
   JOB_STATUS_LABELS,
-  formatJobFormat,
   isActiveJob,
   isTerminalJob,
   jobDownloadPath,
@@ -32,7 +32,7 @@ import {
   type JobStatus,
   type JobSummary,
 } from '@/lib/jobs'
-import { cancelJob, dismissJob } from '@/lib/jobs-client'
+import { cancelJob, dismissJob } from '@/api/jobs'
 import { useJobsDialog } from '@/lib/jobs-dialog'
 import { jobQuery, jobsQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -185,7 +185,7 @@ function JobRow({
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs tabular-nums">
             <span>{job.connectionName}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatJobFormat(job.format)}</span>
+            <span>{DUMP_FORMAT_LABELS[job.format]}</span>
             {duration !== null && (
               <>
                 <span aria-hidden="true">·</span>

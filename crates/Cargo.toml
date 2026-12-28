@@ -1,0 +1,126 @@
+# Rust workspace of pow/view: the domain library and the server/CLI binary.
+# powview-server embeds the web client that Vite builds into dist/spa (see
+# powview-server/build.rs).
+[workspace]
+members = ["powview-core", "powview-server"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.12"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+repository = "https://github.com/powroom/powview"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+# HTTP server
+axum = "0.8.9"
+http-body = "1.1.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["server-graceful", "tokio"] }
+rust-embed = { version = "8.14.0", features = ["interpolate-folder-path"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "csrf", "fs", "timeout", "trace"] }
+utoipa = "6.0.0"
+
+# Data formats
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+csv = "1.4.0"
+csv-core = "0.1.13"
+indexmap = "2.14.2"
+percent-encoding = "2.3.2"
+# Only the Unicode tables that `(?i)` and `\s` need.
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+saphyr = "0.5.0"
+saphyr-parser = "0.5.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "raw_value"] }
+serde_path_to_error = "0.1.20"
+url = "2.5.9"
+
+# Gzip: responses, exports, backups and restore uploads. `async-compression` compresses with `flate2`,
+# whose features choose the implementation for the whole program: `zlib-rs` is the fast one.
+async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["runtime_detection", "zlib-rs"] }
+
+# PostgreSQL: the wire protocol and its value formats, TLS, and the connection pool. rustls uses
+# `aws-lc-rs`, like russh and reqwest, so the binary holds one cryptography library.
+bytes = "1.12.2"
+deadpool = { version = "0.13.1", default-features = false, features = ["managed", "rt_tokio_1"] }
+fallible-iterator = "0.2.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+postgres-protocol = "0.6.13"
+postgres-types = "0.2.15"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+socket2 = "0.6.7"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
+x509-cert = { version = "0.3.2", default-features = false, features = ["std"] }
+
+# Cryptography: saved passwords (AES-256-GCM), the admin password (argon2id),
+# sessions and tokens (HMAC, SHA-256) and SCRAM-SHA-256 role passwords (PBKDF2
+# after SASLprep)
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+getrandom = { version = "0.4.3", features = ["std"] }
+hmac = "0.13.0"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+
+# SSH tunnels
+russh = "0.67.1"
+
+# CLI and its HTTP client
+clap = { version = "4.6.10", features = ["derive"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
+rpassword = "8.0.0"
+tokio-util = { version = "0.7.20", features = ["io", "rt"] }
+unicode-width = "0.2.3"
+
+# Atomic file writes: a temporary file next to the target, renamed over it when it is complete
+tempfile = "3.27.0"
+
+# Backup jobs: their ids, and the search for pg_dump, pg_restore and psql
+uuid = { version = "1.30.0", features = ["v4"] }
+which = "8.0.7"
+# The interrupt signal that stops a client program
+rustix = { version = "1.1.7", features = ["process"] }
+
+# The update check compares versions
+semver = "1.0.28"
+
+# Diagnostics
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+# Backtraces keep their file names and line numbers. `cargo build --profile debugging` has everything
+# that a debugger needs.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.debugging]
+inherits = "dev"
+debug = true
+
+# Password hashing (argon2id) is the slow part of every sign-in in debug builds and tests: the two
+# checks in powview-core/tests/argon2_phc.rs take 2.89 s unoptimized and 0.19 s with these two crates optimized.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+# A single self-contained binary; sizes are tracked in docs/metrics.md.
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

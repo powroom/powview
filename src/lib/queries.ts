@@ -1,56 +1,60 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { connectedConnectionsFn, getConnectionFn, listConnectionsFn } from '@/api/connections.functions'
-import { authStateFn } from '@/api/session.functions'
-import { listTokensFn } from '@/api/tokens.functions'
-import { updateInfoFn } from '@/api/update.functions'
+import { connectedConnections, getConnection, listConnections } from '@/api/connections'
+import { authState } from '@/api/session'
+import { listTokens } from '@/api/tokens'
+import { updateInfo } from '@/api/update'
 import {
-  allRelationsFn,
-  countRowsFn,
-  fetchRowsFn,
-  lookupReferencesFn,
-  listAllDatabasesFn,
-  listDatabasesFn,
-  listRoleDetailsFn,
-  listRolesFn,
-  listSchemasFn,
-  objectDefinitionFn,
-  relationDdlFn,
-  relationDetailsFn,
-  schemaObjectsFn,
-  serverInfoFn,
-  completionSchemaFn,
-  databaseOverviewFn,
-  databaseCreateOptionsFn,
-  databaseHealthFn,
-  rolePrivilegesFn,
-} from '@/api/explorer.functions'
+  allRelations,
+  countRows,
+  fetchRows,
+  lookupReferences,
+  listAllDatabases,
+  listDatabases,
+  listRoleDetails,
+  listRoles,
+  listSchemas,
+  objectDefinition,
+  relationDdl,
+  relationDetails,
+  schemaObjects,
+  serverInfo,
+  completionSchema,
+  databaseOverview,
+  databaseCreateOptions,
+  databaseHealth,
+  rolePrivileges,
+} from '@/api/explorer'
 import type { Filter, Sort } from './types'
 import { isActiveJob, JOB_POLL_MS } from './jobs'
-import { fetchJob, fetchJobs } from './jobs-client'
+import { fetchJob, fetchJobs } from '@/api/jobs'
+
+/** prefix for everything that belongs to one database */
+const dbKey = (id: string, db: string) => ['c', id, db] as const
 
 export const keys = {
   connections: () => ['connections'] as const,
   connection: (id: string) => ['connections', id] as const,
   /** ids of the open connections; under the connections prefix, so it refreshes with them */
   connected: () => ['connections', '~connected'] as const,
-  /** prefix for everything that belongs to one database */
-  db: (id: string, db: string) => ['c', id, db] as const,
+  db: dbKey,
   databases: (id: string) => ['c', id, '~databases'] as const,
   roles: (id: string) => ['c', id, '~roles'] as const,
+  /** the privileges of one role in one open database (see rolePrivilegesQuery) */
+  rolePrivileges: (id: string, db: string, role: string) => [...dbKey(id, db), 'role-privileges', role] as const,
   relation: (id: string, db: string, schema: string, table: string) => ['c', id, db, 'rel', schema, table] as const,
 }
 
 export const connectionsQuery = () =>
   queryOptions({
     queryKey: keys.connections(),
-    queryFn: () => listConnectionsFn(),
+    queryFn: () => listConnections(),
     staleTime: 5_000,
   })
 
 export const connectedConnectionsQuery = () =>
   queryOptions({
     queryKey: keys.connected(),
-    queryFn: () => connectedConnectionsFn(),
+    queryFn: () => connectedConnections(),
     refetchInterval: 15_000,
     staleTime: 0,
   })
@@ -58,14 +62,14 @@ export const connectedConnectionsQuery = () =>
 export const connectionQuery = (id: string) =>
   queryOptions({
     queryKey: keys.connection(id),
-    queryFn: () => getConnectionFn({ data: { id } }),
+    queryFn: () => getConnection(id),
   })
 
 /** Sign-in state for the root route guard and the account page. */
 export const authStateQuery = () =>
   queryOptions({
     queryKey: ['auth'] as const,
-    queryFn: () => authStateFn(),
+    queryFn: () => authState(),
     staleTime: 30_000,
   })
 
@@ -73,7 +77,7 @@ export const authStateQuery = () =>
 export const updateInfoQuery = () =>
   queryOptions({
     queryKey: ['update-info'] as const,
-    queryFn: () => updateInfoFn(),
+    queryFn: () => updateInfo(),
     staleTime: 60 * 60 * 1000,
     retry: false,
   })
@@ -81,7 +85,7 @@ export const updateInfoQuery = () =>
 export const tokensQuery = () =>
   queryOptions({
     queryKey: ['tokens'] as const,
-    queryFn: () => listTokensFn(),
+    queryFn: () => listTokens(),
   })
 
 /** Backups and restores. Polls only while one is uploading, queued or running. */
@@ -106,91 +110,91 @@ export const jobQuery = (id: string | null) =>
 export const databasesQuery = (connectionId: string) =>
   queryOptions({
     queryKey: keys.databases(connectionId),
-    queryFn: () => listDatabasesFn({ data: { connectionId } }),
+    queryFn: () => listDatabases({ connectionId }),
   })
 
 /** Every database, templates and closed ones included (the Databases page). */
 export const allDatabasesQuery = (connectionId: string) =>
   queryOptions({
     queryKey: [...keys.databases(connectionId), 'all'],
-    queryFn: () => listAllDatabasesFn({ data: { connectionId } }),
+    queryFn: () => listAllDatabases({ connectionId }),
   })
 
 /** What the New database dialog can offer on this server: version, encodings, locales, tablespaces. */
 export const databaseCreateOptionsQuery = (connectionId: string) =>
   queryOptions({
     queryKey: [...keys.databases(connectionId), 'create-options'],
-    queryFn: () => databaseCreateOptionsFn({ data: { connectionId } }),
+    queryFn: () => databaseCreateOptions({ connectionId }),
   })
 
 /** Role names that can own a database. */
 export const rolesQuery = (connectionId: string) =>
   queryOptions({
     queryKey: keys.roles(connectionId),
-    queryFn: () => listRolesFn({ data: { connectionId } }),
+    queryFn: () => listRoles({ connectionId }),
   })
 
 /** Every role with its attributes, memberships and sessions (the Roles page and the role forms). */
 export const roleDetailsQuery = (connectionId: string) =>
   queryOptions({
     queryKey: [...keys.roles(connectionId), 'details'],
-    queryFn: () => listRoleDetailsFn({ data: { connectionId } }),
+    queryFn: () => listRoleDetails({ connectionId }),
   })
 
 /** The privileges of one role in the open database: database switches and schema levels. */
 export const rolePrivilegesQuery = (connectionId: string, database: string, role: string) =>
   queryOptions({
-    queryKey: [...keys.db(connectionId, database), 'role-privileges', role],
-    queryFn: () => rolePrivilegesFn({ data: { connectionId, database, role } }),
+    queryKey: keys.rolePrivileges(connectionId, database, role),
+    queryFn: () => rolePrivileges({ connectionId, database, role }),
   })
 
 export const serverInfoQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'server'],
-    queryFn: () => serverInfoFn({ data: { connectionId, database } }),
+    queryFn: () => serverInfo({ connectionId, database }),
   })
 
 export const schemasQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'schemas'],
-    queryFn: () => listSchemasFn({ data: { connectionId, database } }),
+    queryFn: () => listSchemas({ connectionId, database }),
   })
 
 export const schemaObjectsQuery = (connectionId: string, database: string, schema: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'objects', schema],
-    queryFn: () => schemaObjectsFn({ data: { connectionId, database, schema } }),
+    queryFn: () => schemaObjects({ connectionId, database, schema }),
   })
 
 export const allRelationsQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'all-relations'],
-    queryFn: () => allRelationsFn({ data: { connectionId, database } }),
+    queryFn: () => allRelations({ connectionId, database }),
   })
 
 export const completionSchemaQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'completion'],
-    queryFn: () => completionSchemaFn({ data: { connectionId, database } }),
+    queryFn: () => completionSchema({ connectionId, database }),
     staleTime: 5 * 60_000,
   })
 
 export const relationDetailsQuery = (connectionId: string, database: string, schema: string, table: string) =>
   queryOptions({
     queryKey: [...keys.relation(connectionId, database, schema, table), 'details'],
-    queryFn: () => relationDetailsFn({ data: { connectionId, database, schema, table } }),
+    queryFn: () => relationDetails({ connectionId, database, schema, table }),
   })
 
 export const relationDdlQuery = (connectionId: string, database: string, schema: string, table: string) =>
   queryOptions({
     queryKey: [...keys.relation(connectionId, database, schema, table), 'ddl'],
-    queryFn: () => relationDdlFn({ data: { connectionId, database, schema, table } }),
+    queryFn: () => relationDdl({ connectionId, database, schema, table }),
   })
 
 export const definitionQuery = (connectionId: string, database: string, kind: 'function' | 'type', oid: number) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'definition', kind, oid],
-    queryFn: () => objectDefinitionFn({ data: { connectionId, database, kind, oid } }),
+    queryFn: () => objectDefinition({ connectionId, database, kind, oid }),
   })
 
 interface RowsParams {
@@ -205,7 +209,7 @@ interface RowsParams {
 export const rowsQuery = (connectionId: string, database: string, schema: string, table: string, params: RowsParams) =>
   queryOptions({
     queryKey: [...keys.relation(connectionId, database, schema, table), 'rows', params],
-    queryFn: () => fetchRowsFn({ data: { connectionId, database, schema, table, ...params } }),
+    queryFn: () => fetchRows({ connectionId, database, schema, table, ...params }),
     placeholderData: keepPreviousData,
     // fresh enough: saves and SQL that changes data invalidate this key, and a prefetch from a
     // link hover is not fetched again on mount
@@ -222,7 +226,7 @@ export const countQuery = (
 ) =>
   queryOptions({
     queryKey: [...keys.relation(connectionId, database, schema, table), 'count', params],
-    queryFn: () => countRowsFn({ data: { connectionId, database, schema, table, ...params } }),
+    queryFn: () => countRows({ connectionId, database, schema, table, ...params }),
     staleTime: 10_000,
     retry: false,
   })
@@ -230,14 +234,14 @@ export const countQuery = (
 export const overviewQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'overview'],
-    queryFn: () => databaseOverviewFn({ data: { connectionId, database } }),
+    queryFn: () => databaseOverview({ connectionId, database }),
   })
 
 /** Statistics-based health checks of the database. Refetched at most every 30 seconds. */
 export const healthQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'health'],
-    queryFn: () => databaseHealthFn({ data: { connectionId, database } }),
+    queryFn: () => databaseHealth({ connectionId, database }),
     staleTime: 30_000,
   })
 
@@ -250,7 +254,7 @@ export const referenceQuery = (
 ) =>
   queryOptions({
     queryKey: [...keys.relation(connectionId, database, fk.schema, fk.table), 'lookup', fk.column, search],
-    queryFn: () => lookupReferencesFn({ data: { connectionId, database, ...fk, search, limit: 20 } }),
+    queryFn: () => lookupReferences({ connectionId, database, ...fk, search, limit: 20 }),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   })

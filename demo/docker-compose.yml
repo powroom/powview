@@ -4,7 +4,7 @@
 # Connection URL from your machine: postgresql://demo:demo@localhost:55432/shop
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: powview-demo
     environment:
       POSTGRES_USER: demo

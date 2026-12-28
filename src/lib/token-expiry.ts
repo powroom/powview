@@ -1,4 +1,5 @@
 // Expiry choices for API tokens, shared by the UI. The CLI keeps its own copy of the parsing.
+import { countLabel } from './format'
 
 const DAY_MS = 86_400_000
 
@@ -17,10 +18,6 @@ export function expiryDays(value: string): number | null {
   return value === 'never' ? null : Number(value)
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
-}
-
 /** "in 23 days", "in 11 months", "in 2 years", "never", or expired. */
 export function expiryStatus(
   expiresAt: string | null | undefined,
@@ -31,8 +28,8 @@ export function expiryStatus(
   if (left <= 0) return { expired: true, text: 'expired' }
   const days = Math.floor(left / DAY_MS)
   if (days < 1) return { expired: false, text: 'in less than a day' }
-  if (days < 60) return { expired: false, text: `in ${plural(days, 'day')}` }
+  if (days < 60) return { expired: false, text: `in ${countLabel(days, 'day')}` }
   const months = Math.round(days / 30)
-  if (months < 24) return { expired: false, text: `in ${plural(months, 'month')}` }
-  return { expired: false, text: `in ${plural(Math.round(months / 12), 'year')}` }
+  if (months < 24) return { expired: false, text: `in ${countLabel(months, 'month')}` }
+  return { expired: false, text: `in ${countLabel(Math.round(months / 12), 'year')}` }
 }

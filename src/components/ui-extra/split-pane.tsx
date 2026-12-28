@@ -30,7 +30,6 @@ export function SplitPane({ top, bottom, defaultTopSize, topLimits, bottomLimits
   const rootRef = useRef<HTMLDivElement>(null)
   const drag = useRef<DragState | null>(null)
 
-  // Same markup on the server and in the first client render, so there is no layout jump.
   const defaultSize = clampTopSize(defaultTopSize, topLimits, bottomLimits)
   const [topSize, setTopSize] = useState(defaultSize)
   const [dragging, setDragging] = useState(false)

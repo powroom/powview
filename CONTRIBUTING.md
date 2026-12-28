@@ -21,8 +21,19 @@ Run the same checks as CI:
 bun check && bun run lint && bun fmt --check && bun test
 ```
 
+The Rust checks run in the `crates` folder:
+
+```bash
+cd crates
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --no-fail-fast --locked
+```
+
+Without `POWVIEW_TEST_DATABASE_URL` the PostgreSQL tests return early, so the last command needs no database. CI runs them on PostgreSQL 14 to 19.
+
 - Keep the change focused. One pull request, one topic.
-- Add or update tests for the behaviour you change. Tests must not need a database or the network.
+- Add or update tests for the behaviour you change. The default test run needs no database: the PostgreSQL tests return early unless their variables are set (see [Tests](docs/development.md#tests)).
 - UI text is plain English. Use the existing coss ui components.
 - Do not turn checks off with comments (`eslint-disable`, `@ts-ignore`, and similar): a test fails if you do.
 - Update the docs when the change affects users.

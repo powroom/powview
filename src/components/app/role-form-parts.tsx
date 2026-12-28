@@ -7,7 +7,7 @@ import { CopyIcon, EyeIcon, EyeOffIcon } from 'lucide-react'
 import { useState } from 'react'
 import { copyWithToast } from '@/components/app/copy-feedback'
 import { DatabaseSettingsEditor, type SettingRow } from '@/components/app/database-form-parts'
-import { SectionTitle, Segments, SwitchRow } from '@/components/app/form-parts'
+import { SectionTitle, Segments, SwitchRow, WholeNumberField } from '@/components/app/form-parts'
 import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,10 +23,11 @@ import {
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/ui/number-field'
 import { Textarea } from '@/components/ui/textarea'
-import { nameProblem } from '@/lib/ddl'
+import { editedText } from '@/lib/edited-text'
+import { countLabel } from '@/lib/format'
 import type { RoleDraft, RoleInfo } from '@/lib/types'
+import { randomId } from '@/lib/utils'
 
 /** Everything the role forms edit. Text stays text; blank means "leave the clause out". */
 export interface RoleForm {
@@ -83,17 +84,19 @@ export function roleFormOf(role: RoleInfo): RoleForm {
     validUntil: role.validUntil,
     memberOf: role.memberOf,
     comment: role.comment ?? '',
-    settings: role.settings.map((s) => ({ id: crypto.randomUUID(), name: s.name, value: s.value })),
+    settings: role.settings.map((s) => ({ id: randomId(), name: s.name, value: s.value })),
   }
 }
 
 /**
- * The draft the server receives. A password counts only for a user. An empty password means
- * none when creating, and unchanged when editing, so the draft never carries ''.
+ * The draft the server receives. `saved` is the role when the form edits it, so a name or comment the
+ * person did not change is sent as it is (see editedText). A new role has no `saved`, so its name and
+ * comment are trimmed. A password counts only for a user. An empty password means none when creating,
+ * and unchanged when editing, so the draft never carries ''.
  */
-export function roleDraftOf(f: RoleForm): RoleDraft {
+export function roleDraftOf(f: RoleForm, saved?: RoleInfo): RoleDraft {
   return {
-    name: f.name.trim(),
+    name: editedText(saved?.name ?? '', f.name),
     canLogin: f.canLogin,
     password: f.canLogin && f.password ? f.password : null,
     superuser: f.superuser,
@@ -105,16 +108,9 @@ export function roleDraftOf(f: RoleForm): RoleDraft {
     connectionLimit: f.limit,
     validUntil: f.validUntil || null,
     memberOf: f.memberOf,
-    comment: f.comment.trim() || null,
+    comment: editedText(saved?.comment ?? '', f.comment) || null,
     settings: f.settings.map((r) => ({ name: r.name.trim(), value: r.value })),
   }
-}
-
-/** The first problem with a role name, or null. Names starting with pg_ are reserved by PostgreSQL. */
-export function roleNameProblem(name: string, taken: readonly string[]): string | null {
-  const problem = nameProblem(name, taken)
-  if (problem) return problem
-  return name.trim().startsWith('pg_') ? 'Names starting with pg_ are reserved.' : null
 }
 
 const PASSWORD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -130,10 +126,6 @@ function generatePassword(): string {
     }
   }
   return out
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`
 }
 
 /** User or group. Both choices have a line of help, so the difference is clear. */
@@ -274,20 +266,17 @@ function MembershipField({
 
 /**
  * The four collapsible sections of a role form. `options` lists the other roles for Member of.
- * `showAll` shows every settings problem (after a Save or Create attempt).
  */
 export function RoleSections({
   form,
   patch,
   options,
   disabled,
-  showAll,
 }: {
   form: RoleForm
   patch: (changes: Partial<RoleForm>) => void
   options: string[]
   disabled: boolean
-  showAll: boolean
 }) {
   const changedFlags = [form.superuser, form.createDb, form.createRole, form.replication, form.bypassRls, !form.inherit]
   const permissionCount = changedFlags.filter(Boolean).length
@@ -348,7 +337,7 @@ export function RoleSections({
       <AccordionItem value="membership">
         <AccordionTrigger>
           <SectionTitle
-            summary={form.memberOf.length ? plural(form.memberOf.length, 'role', 'roles') : ''}
+            summary={form.memberOf.length ? countLabel(form.memberOf.length, 'role') : ''}
             title="Membership"
           />
         </AccordionTrigger>
@@ -369,17 +358,13 @@ export function RoleSections({
         <AccordionPanel className="flex flex-col gap-4">
           <Field>
             <FieldLabel>Connection limit</FieldLabel>
-            <NumberField
+            <WholeNumberField
               disabled={disabled}
               min={0}
-              onValueChange={(limit) => patch({ limit })}
-              size="sm"
+              onChange={(limit) => patch({ limit })}
+              placeholder="No limit"
               value={form.limit}
-            >
-              <NumberFieldGroup>
-                <NumberFieldInput placeholder="No limit" />
-              </NumberFieldGroup>
-            </NumberField>
+            />
             <FieldDescription>Most sessions this role can open at once. Empty means no limit.</FieldDescription>
           </Field>
           <Field>
@@ -409,7 +394,7 @@ export function RoleSections({
       <AccordionItem value="advanced">
         <AccordionTrigger>
           <SectionTitle
-            summary={form.settings.length ? plural(form.settings.length, 'setting', 'settings') : ''}
+            summary={form.settings.length ? countLabel(form.settings.length, 'setting') : ''}
             title="Advanced"
           />
         </AccordionTrigger>
@@ -419,7 +404,6 @@ export function RoleSections({
             help="Defaults for every session of this role, such as search_path or statement_timeout."
             onChange={(settings) => patch({ settings })}
             rows={form.settings}
-            showAll={showAll}
           />
         </AccordionPanel>
       </AccordionItem>

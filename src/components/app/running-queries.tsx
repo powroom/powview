@@ -11,8 +11,8 @@ import {
 } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { signalBackendFn } from '@/api/activity.functions'
-import type { ActivityRow } from '@/server/activity.server'
+import { signalBackend } from '@/api/activity'
+import type { ActivityRow } from '@/lib/types'
 import { CopyButton } from '@/components/app/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -38,7 +38,7 @@ import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { useInView } from '@/hooks/use-in-view'
 import { useRetained } from '@/hooks/use-retained'
 import { activityQuery } from '@/lib/activity-queries'
-import { formatDuration } from '@/lib/format'
+import { formatDuration, oneLine } from '@/lib/format'
 import { connectionQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/lib/store'
@@ -97,8 +97,7 @@ export function RunningQueries({ connectionId, database }: { connectionId: strin
   }
 
   const signal = useMutation({
-    mutationFn: ({ row, action }: Pending) =>
-      signalBackendFn({ data: { connectionId, database, pid: row.pid, action } }),
+    mutationFn: ({ row, action }: Pending) => signalBackend({ connectionId, database, pid: row.pid, action }),
     onSuccess: (_data, { action }) => {
       toastManager.add({
         type: 'success',
@@ -448,10 +447,6 @@ function stateVariant(state: string | null): BadgeProps['variant'] {
 
 function isSlow(row: ActivityRow): boolean {
   return row.state === 'active' && (row.durationMs ?? 0) > SLOW_MS
-}
-
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
 }
 
 function formatDate(value: string | null): string {

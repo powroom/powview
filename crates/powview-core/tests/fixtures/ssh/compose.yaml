@@ -1,0 +1,34 @@
+# PostgreSQL behind OpenSSH. Only the SSH server has a port on this machine, a free one, so a test
+# reaches the database through a tunnel or not at all. start.sh starts both.
+name: powview-ssh
+
+services:
+  postgres:
+    build:
+      context: .
+      target: postgres
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: shop
+    mem_limit: 512m
+    networks:
+      default:
+        # A name that is not in the certificate.
+        aliases: [other-name]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'demo', '-d', 'shop']
+      interval: 1s
+      retries: 60
+
+  sshd:
+    build:
+      context: .
+      target: sshd
+    mem_limit: 128m
+    ports:
+      - '127.0.0.1::22'
+    healthcheck:
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '22']
+      interval: 1s
+      retries: 60

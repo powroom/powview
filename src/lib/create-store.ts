@@ -1,161 +1,92 @@
-// A small store with the subset of zustand's API that pow/view uses: `create<T>()(initializer)`,
-// the `persist` middleware on localStorage, and hooks built on useSyncExternalStore.
-// Semantics follow zustand 5: set shallow-merges objects, a set that changes nothing is ignored,
-// listeners get (state, previousState), and the persisted value is the saved part of the state as JSON.
-import { useRef, useSyncExternalStore } from 'react'
+// A small store for state that several parts of the page share. `create` makes a store together
+// with its React hook, and `persist` keeps the state in localStorage.
+import { useSyncExternalStore } from 'react'
+import { isRecord } from '@/lib/utils'
 
-type SetState<T> = (partial: T | Partial<T> | ((state: T) => T | Partial<T>), replace?: boolean) => void
+type SetState<T> = (partial: Partial<T> | ((state: T) => Partial<T>)) => void
 
 type GetState<T> = () => T
 
-type Listener<T> = (state: T, previousState: T) => void
-
 interface StoreApi<T> {
+  /** Merges the given fields into the state and tells the listeners. */
   setState: SetState<T>
   getState: GetState<T>
-  getInitialState: GetState<T>
-  subscribe: (listener: Listener<T>) => () => void
+  /** Calls the listener after every change, until the returned function is called. */
+  subscribe: (listener: () => void) => () => void
 }
 
 type StateCreator<T> = (set: SetState<T>, get: GetState<T>, api: StoreApi<T>) => T
 
 interface StoreHook<T> extends StoreApi<T> {
-  <U = T>(selector?: (state: T) => U, equalityFn?: (a: U, b: U) => boolean): U
+  (): T
+  <U>(select: (state: T) => U): U
 }
 
 /** Synchronous string storage, the same shape as the Web Storage API. */
-export interface StateStorage {
-  getItem: (name: string) => string | null
-  setItem: (name: string, value: string) => void
-}
+export type StateStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 interface PersistOptions {
+  /** the key in the storage */
   name: string
-  /** default: localStorage (a missing or throwing localStorage just means nothing is persisted) */
+  /** default: localStorage */
   storage?: StateStorage
 }
 
-function createStoreApi<T>(createState: StateCreator<T>): StoreApi<T> {
-  let state: T
-  let initialState: T
-  const listeners = new Set<Listener<T>>()
-
-  const setState: SetState<T> = (partial, replace) => {
-    const next = typeof partial === 'function' ? (partial as (s: T) => T | Partial<T>)(state) : partial
-    if (Object.is(next, state)) return
-    const previous = state
-    const whole = replace ?? (typeof next !== 'object' || next === null)
-    state = whole ? (next as T) : Object.assign({}, state, next)
-    listeners.forEach((listener) => listener(state, previous))
-  }
-  const getState = () => state
-  const subscribe = (listener: Listener<T>) => {
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-    }
-  }
-  const getInitialState = () => initialState
-  const api: StoreApi<T> = { setState, getState, getInitialState, subscribe }
-  initialState = createState(setState, getState, api)
-  state = initialState
-  return api
-}
-
 /**
- * The persist middleware. Hydrates synchronously when the store is created (on the client), so
- * the first client render already has the saved state. The server renders the initial state, and
- * the hook's server snapshot is the initial state too, as in zustand.
+ * Wraps the function that makes the first state: the saved fields replace the ones it returns, and
+ * every change is saved as JSON. The page works without its storage, which a browser can block or
+ * fill up: then the state only lives as long as the page.
  */
-export function persist<T>(initializer: StateCreator<T>, options: PersistOptions): StateCreator<T> {
-  return (set, get, api) => {
-    const storage = options.storage ?? localStorageStorage
-
-    const save = () => {
-      try {
-        storage.setItem(options.name, JSON.stringify(get()))
-      } catch (error) {
-        console.warn(`[persist] could not save "${options.name}"`, error)
-      }
-    }
-
-    // zustand's api: setState and set both save after the change
-    const savedSetState = api.setState
-    api.setState = (partial, replace) => {
-      savedSetState(partial, replace)
-      save()
-    }
-    const configResult = initializer(
-      (partial, replace) => {
-        set(partial, replace)
-        save()
-      },
-      get,
-      api,
-    )
-    api.getInitialState = () => configResult
-
-    // Before the store exists, get() is undefined, so the initializer's result stands in for it.
+export function persist<T extends object>(
+  createState: StateCreator<T>,
+  { name, storage }: PersistOptions,
+): StateCreator<T> {
+  const load = (): object => {
     try {
-      const raw = storage.getItem(options.name)
-      if (raw !== null) set({ ...(get() ?? configResult), ...JSON.parse(raw) }, true)
-    } catch {
-      // a corrupt entry leaves the defaults in place, and the next change overwrites it
+      const saved: unknown = JSON.parse((storage ?? localStorage).getItem(name) ?? '{}')
+      return isRecord(saved) ? saved : {}
+    } catch (error) {
+      console.warn(`[persist] could not read "${name}"`, error)
+      return {}
     }
-    return get() ?? configResult
   }
-}
-
-/** localStorage, read only in the browser: on the server there is no storage and nothing is saved. */
-function browserLocalStorage(): Storage | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage
-  } catch {
-    // access can throw when site data is blocked
-    return null
+  const save = (state: T) => {
+    try {
+      ;(storage ?? localStorage).setItem(name, JSON.stringify(state))
+    } catch (error) {
+      console.warn(`[persist] could not save "${name}"`, error)
+    }
   }
-}
-
-const localStorageStorage: StateStorage = {
-  getItem: (name) => browserLocalStorage()?.getItem(name) ?? null,
-  setItem: (name, value) => browserLocalStorage()?.setItem(name, value),
-}
-
-interface SelectionCache<T, U> {
-  state: T
-  select: (state: T) => U
-  value: U
+  return (set, get, api) => {
+    api.subscribe(() => save(get()))
+    return { ...createState(set, get, api), ...load() }
+  }
 }
 
 /**
- * Creates a store. Usage matches zustand: `const useStore = create<State>()((set) => ({ ... }))`.
- * The hook takes a selector (default: the whole state) and an optional equality function. The
- * selection is cached per state, so a selector that builds a new object does not loop; with an
- * equality function, an equal new selection keeps the old reference.
+ * Creates a store: `const useStore = create<State>()((set, get) => ({ ... }))`. The hook returns the
+ * whole state, or the part that a selector picks. A selector must return a part of the state or a
+ * plain value, not a new object: React compares the results to know whether to render again.
  */
-export function create<T>() {
-  return (initializer: StateCreator<T>): StoreHook<T> => {
-    const api = createStoreApi(initializer)
-
-    const useBoundStore = <U = T>(select?: (state: T) => U, equalityFn?: (a: U, b: U) => boolean): U => {
-      const pick = (select ?? ((s: T) => s as unknown as U)) as (state: T) => U
-      const cache = useRef<SelectionCache<T, U> | null>(null)
-      const read = (state: T): U => {
-        const hit = cache.current
-        if (hit && hit.state === state && hit.select === pick) return hit.value
-        const next = pick(state)
-        const value = hit && equalityFn?.(hit.value, next) ? hit.value : next
-        cache.current = { state, select: pick, value }
-        return value
-      }
-      return useSyncExternalStore(
-        api.subscribe,
-        () => read(api.getState()),
-        () => read(api.getInitialState()),
-      )
+export function create<T extends object>() {
+  return (createState: StateCreator<T>): StoreHook<T> => {
+    const listeners = new Set<() => void>()
+    const api: StoreApi<T> = {
+      setState: (partial) => {
+        state = { ...state, ...(typeof partial === 'function' ? partial(state) : partial) }
+        listeners.forEach((listener) => listener())
+      },
+      getState: () => state,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
     }
+    let state = createState(api.setState, api.getState, api)
 
-    return Object.assign(useBoundStore, api) as StoreHook<T>
+    const useStore = <U>(select?: (state: T) => U): T | U =>
+      useSyncExternalStore(api.subscribe, () => (select ? select(state) : state))
+
+    return Object.assign(useStore as StoreHook<T>, api)
   }
 }

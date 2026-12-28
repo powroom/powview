@@ -12,7 +12,7 @@ import {
   SquarePenIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { touchConnectionFn } from '@/api/connections.functions'
+import { touchConnection } from '@/api/connections'
 import { ConnectionAvatar } from '@/components/app/brand'
 import { CommandPalette } from '@/components/app/command-palette'
 import { ExportDatabaseDialog } from '@/components/app/export-database-dialog'
@@ -71,11 +71,9 @@ export const Route = createFileRoute('/c/$connId/$db')({
   component: Workspace,
   pendingComponent: WorkspacePending,
   errorComponent: WorkspaceError,
-  pendingMs: 150,
 })
 
 function readSidebarCookie(): boolean {
-  if (typeof document === 'undefined') return true
   const m = /(?:^|; )sidebar_state=(true|false)/.exec(document.cookie)
   return m ? m[1] === 'true' : true
 }
@@ -95,7 +93,7 @@ function Workspace() {
   useHotkey('?', () => setShortcutsOpen((o) => !o))
 
   useEffect(() => {
-    void touchConnectionFn({ data: { id: connId } }).catch(() => {})
+    void touchConnection(connId).catch(() => {})
   }, [connId])
 
   return (
@@ -376,14 +374,12 @@ function WorkspacePending() {
   )
 }
 
-function WorkspaceError({ error, reset }: ErrorComponentProps) {
+function WorkspaceError({ error }: ErrorComponentProps) {
   const { connId } = Route.useParams()
   const navigate = useNavigate()
   const router = useRouter()
-  const retry = () => {
-    reset()
-    void router.invalidate()
-  }
+  // Loads the page again and takes this message away.
+  const retry = () => void router.invalidate()
   const [editOpen, setEditOpen] = useState(false)
   const { data: connection } = useQuery({ ...connectionQuery(connId), retry: false })
   return (

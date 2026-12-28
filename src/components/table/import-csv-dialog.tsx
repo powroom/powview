@@ -19,19 +19,20 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
-import { detectDelimiter, parseCsv } from '@/lib/csv'
+import { apiUpload } from '@/api/client'
+import { type CsvDelimiter, detectDelimiter, matchHeaders, parseCsv } from '@/lib/csv'
 import { countLabel, formatBytes } from '@/lib/format'
 import { useProductionGuard } from '@/lib/production-guard'
 import { keys } from '@/lib/queries'
-import type { ColumnInfo } from '@/lib/types'
+import { isGenerated, type ColumnInfo } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** Only this much of the file is read in the browser, for the preview and the column list. */
 const SAMPLE_BYTES = 64 * 1024
 const PREVIEW_ROWS = 5
 
-type Delimiter = 'auto' | ',' | ';' | '\t' | '|'
-const DELIMITERS: { value: Delimiter; label: string }[] = [
+type DelimiterChoice = 'auto' | CsvDelimiter
+const DELIMITERS: { value: DelimiterChoice; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: ',', label: 'Comma' },
   { value: ';', label: 'Semicolon' },
@@ -41,12 +42,7 @@ const DELIMITERS: { value: Delimiter; label: string }[] = [
 
 /** A CSV column index, or 'skip' (the column takes its default). */
 type Choice = number | 'skip'
-
-/** Identity ALWAYS and generated columns are filled by the database. */
-const isGenerated = (c: ColumnInfo) => c.identity === 'a' || c.generated !== ''
-
-/** Names match when they are equal ignoring case, underscores, dashes and spaces. */
-const normName = (s: string) => s.toLowerCase().replace(/[_\-\s]/g, '')
+const NO_CHOICES: ReadonlyMap<string, Choice> = new Map()
 
 interface Sample {
   text: string
@@ -77,10 +73,10 @@ export function ImportCsvDialog({
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [header, setHeader] = useState(true)
-  const [delimiterChoice, setDelimiterChoice] = useState<Delimiter>('auto')
+  const [delimiterChoice, setDelimiterChoice] = useState<DelimiterChoice>('auto')
   const [nullEmpty, setNullEmpty] = useState(true)
   /** the user's column choices; anything not here follows the automatic match */
-  const [overrides, setOverrides] = useState<Record<string, Choice>>({})
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, Choice>>(NO_CHOICES)
 
   /** the upload in flight, aborted when the dialog unmounts (navigation away) */
   const uploadRef = useRef<AbortController | null>(null)
@@ -88,32 +84,22 @@ export function ImportCsvDialog({
 
   const importMutation = useMutation({
     mutationFn: async (body: File) => {
+      // The dialog aborts the upload when it unmounts; the rejected call then shows nothing.
       const controller = new AbortController()
       uploadRef.current = controller
-      const params = new URLSearchParams({
-        connection: connectionId,
-        database,
-        schema,
-        table,
-        header: header ? '1' : '0',
-        nullEmpty: nullEmpty ? '1' : '0',
-        mapping: JSON.stringify(mapping),
-      })
-      if (delimiterChoice !== 'auto') params.set('delimiter', delimiterChoice)
-      const res = await fetch(`/api/import/csv?${params.toString()}`, {
-        method: 'POST',
-        body,
-        credentials: 'same-origin',
+      return apiUpload<{ inserted: number }>('/api/import/csv', body, {
+        query: {
+          connection: connectionId,
+          database,
+          schema,
+          table,
+          header: header ? '1' : '0',
+          nullEmpty: nullEmpty ? '1' : '0',
+          delimiter,
+          mapping: JSON.stringify(mapping),
+        },
         signal: controller.signal,
       })
-      const data: unknown = await res.json().catch(() => null)
-      // The dialog went away meanwhile: its result is dropped, so no toast and no state change.
-      if (controller.signal.aborted) throw new DOMException('The import was cancelled.', 'AbortError')
-      if (!res.ok) {
-        const message = (data as { error?: { message?: string } } | null)?.error?.message
-        throw new Error(message ?? `Import failed (${res.status}).`)
-      }
-      return data as { inserted: number }
     },
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: keys.relation(connectionId, database, schema, table) })
@@ -137,7 +123,7 @@ export function ImportCsvDialog({
       setHeader(true)
       setDelimiterChoice('auto')
       setNullEmpty(true)
-      setOverrides({})
+      setOverrides(NO_CHOICES)
     }
   }
 
@@ -179,23 +165,14 @@ export function ImportCsvDialog({
   ]
 
   // the columns matched to the header row by name (none without a header row)
-  const autoMatch: Record<string, number> = {}
-  if (header) {
-    const firstRecord = rows[0] ?? []
-    const used = new Set<number>()
-    for (const c of columns) {
-      if (isGenerated(c)) continue
-      const key = normName(c.name)
-      if (!key) continue
-      const index = firstRecord.findIndex((h, i) => !used.has(i) && normName(h) === key)
-      if (index >= 0) {
-        autoMatch[c.name] = index
-        used.add(index)
-      }
-    }
-  }
+  const autoMatch = header
+    ? matchHeaders(
+        rows[0] ?? [],
+        columns.filter((c) => !isGenerated(c)).map((c) => c.name),
+      )
+    : new Map<string, number>()
 
-  const choiceOf = (name: string): Choice => overrides[name] ?? autoMatch[name] ?? 'skip'
+  const choiceOf = (name: string): Choice => overrides.get(name) ?? autoMatch.get(name) ?? 'skip'
 
   const mapping = columns
     .filter((c) => !isGenerated(c))
@@ -224,7 +201,7 @@ export function ImportCsvDialog({
       return
     }
     setFileError(null)
-    setOverrides({})
+    setOverrides(NO_CHOICES)
     importMutation.reset()
     setFile(picked)
   }
@@ -340,7 +317,7 @@ export function ImportCsvDialog({
                       disabled={running}
                       onCheckedChange={(v) => {
                         setHeader(v)
-                        setOverrides({})
+                        setOverrides(NO_CHOICES)
                       }}
                     />
                     First row is a header
@@ -351,8 +328,8 @@ export function ImportCsvDialog({
                       disabled={running}
                       onValueChange={(v) => {
                         if (!v) return
-                        setDelimiterChoice(v as Delimiter)
-                        setOverrides({})
+                        setDelimiterChoice(v as DelimiterChoice)
+                        setOverrides(NO_CHOICES)
                       }}
                       items={DELIMITERS}
                       value={delimiterChoice}
@@ -451,7 +428,7 @@ export function ImportCsvDialog({
                             disabled={running || sourceLabels.length === 0}
                             onValueChange={(v) => {
                               if (v === null) return
-                              setOverrides((prev) => ({ ...prev, [c.name]: v === 'skip' ? 'skip' : Number(v) }))
+                              setOverrides((prev) => new Map(prev).set(c.name, v === 'skip' ? 'skip' : Number(v)))
                             }}
                             items={sourceItems}
                             value={String(choiceOf(c.name))}

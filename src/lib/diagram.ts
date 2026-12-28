@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { schemaDiagramFn } from '@/api/diagram.functions'
+import { schemaDiagram } from '@/api/diagram'
 import { keys } from './queries'
 import type { RelationKind } from './types'
 
@@ -36,14 +36,12 @@ export interface SchemaDiagram {
   schema: string
   tables: DiagramTable[]
   foreignKeys: DiagramForeignKey[]
-  /** true when the schema had more than 300 relations; only the first 300 by name are returned */
+  /** true when the schema has more tables than the server sends; `tables` holds the first ones by name */
   truncated: boolean
 }
-
-export const DIAGRAM_TABLE_LIMIT = 300
 
 export const schemaDiagramQuery = (connectionId: string, database: string, schema: string) =>
   queryOptions({
     queryKey: [...keys.db(connectionId, database), 'diagram', schema],
-    queryFn: () => schemaDiagramFn({ data: { connectionId, database, schema } }),
+    queryFn: () => schemaDiagram({ connectionId, database, schema }),
   })

@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
-import { revokeTokenFn } from '@/api/tokens.functions'
+import { revokeToken } from '@/api/tokens'
 import { timeAgo } from '@/lib/format'
 import { connectionsQuery, tokensQuery } from '@/lib/queries'
 import { expiryStatus } from '@/lib/token-expiry'
@@ -129,7 +129,7 @@ function TokensTable({ onRevoke }: { onRevoke: (token: ApiTokenInfo) => void }) 
 function RevokeDialog({ token, onClose }: { token: ApiTokenInfo | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const revoke = useMutation({
-    mutationFn: (id: string) => revokeTokenFn({ data: { id } }),
+    mutationFn: (id: string) => revokeToken(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tokens'] })
       toastManager.add({ type: 'success', title: 'Token revoked' })

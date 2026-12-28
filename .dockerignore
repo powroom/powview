@@ -1,9 +1,8 @@
 node_modules
+crates/target
 dist
 .data
 .tanstack
-.nitro
-.output
 .git
 .vscode
 *.log

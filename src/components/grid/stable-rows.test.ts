@@ -37,10 +37,10 @@ describe('createKeyedCache', () => {
   test('retain drops the keys that are gone', () => {
     const cache = createKeyedCache()
     const a = cache.get('a', [1], () => ({}))
-    cache.get('b', [1], () => ({}))
+    const b = cache.get('b', [1], () => ({}))
     cache.retain(new Set(['a']))
     expect(cache.get('a', [1], () => ({}))).toBe(a)
-    expect(cache.get('b', [1], () => ({}))).not.toBeUndefined()
+    expect(cache.get('b', [1], () => ({}))).not.toBe(b)
   })
 })
 

@@ -1,4 +1,4 @@
-// Types shared between the server (src/server) and the client.
+// Wire shapes of the REST API (served by crates/powview-server), shared across the client.
 
 export type SslMode = 'disable' | 'require' | 'verify-full'
 
@@ -8,12 +8,11 @@ export type ConnectionColor = (typeof CONNECTION_COLORS)[number]
 /** How AI agents (MCP, REST tokens) may use a connection. Users are not affected. */
 export type AiAccess = 'off' | 'read' | 'write'
 export type TokenScope = 'read' | 'write' | 'admin'
-export type Access = 'none' | 'read' | 'write'
 
 export type SshAuth = 'password' | 'key'
 
 /** SSH tunnel (bastion) settings for a connection. Secrets are encrypted at rest, like the DB password. */
-export interface SshSettings {
+interface SshSettings {
   host: string
   port: number
   user: string
@@ -33,7 +32,7 @@ export interface SshSettings {
   passphraseEnv?: string
 }
 
-export interface ConnectionConfig {
+interface ConnectionConfig {
   id: string
   name: string
   color: ConnectionColor
@@ -58,7 +57,7 @@ export interface ConnectionConfig {
 }
 
 /** What the client gets about an SSH tunnel: never a secret or the name of an env var or file. */
-export interface SshInfo {
+interface SshInfo {
   host: string
   port: number
   user: string
@@ -83,8 +82,6 @@ export interface SshInput {
   password?: string
   privateKey?: string
   passphrase?: string
-  /** explicitly clear the stored SSH password */
-  clearPassword?: boolean
   /** explicitly clear the stored private key (and its passphrase) */
   clearKey?: boolean
 }
@@ -98,14 +95,10 @@ export interface ConnectionInput {
   user: string
   /** undefined/empty on update = keep the stored password */
   password?: string
-  /** explicitly clear the stored password */
-  clearPassword?: boolean
   ssl: SslMode
   readOnly: boolean
-  /** optional so the UI dialog compiles unchanged; the server defaults it to 'read' */
-  aiAccess?: AiAccess
-  /** undefined on update = keep; the server defaults new connections to false */
-  production?: boolean
+  aiAccess: AiAccess
+  production: boolean
   /** undefined on update = keep the tunnel as it is; null = remove it */
   ssh?: SshInput | null
 }
@@ -113,7 +106,7 @@ export interface ConnectionInput {
 export interface ApiTokenInfo {
   id: string // 8 chars
   name: string
-  prefix: string // first 12 chars of the token, e.g. "powview_a1B2c3"
+  prefix: string // first 12 chars of the token, e.g. "powview_a1B2"
   scope: TokenScope
   connections: 'all' | string[]
   createdAt: string
@@ -124,8 +117,8 @@ export interface ApiTokenInfo {
 
 export interface AuditEntry {
   at: string // ISO time
-  source: 'mcp' | 'api' | 'cli'
-  actor: string // token name, "local CLI" or the admin username
+  source: 'mcp' | 'api'
+  actor: string // token name, "local CLI", the admin username, or "local" when the sign-in is off
   tokenId?: string
   connectionId: string
   connectionName: string
@@ -174,7 +167,7 @@ export interface ServerInfo {
 }
 
 /** A database-level setting from ALTER DATABASE ... SET (not tied to a role). */
-export interface DatabaseSetting {
+interface DatabaseSetting {
   name: string
   value: string
 }
@@ -200,10 +193,24 @@ export interface DatabaseInfo {
   settings: DatabaseSetting[]
 }
 
+/** What this server takes for a new database. The New database dialog offers only these. */
+export interface CreateSupport {
+  /** Locale providers in the order to show them. Before PostgreSQL 15 only `libc`, and then the dialog shows no choice. */
+  localeProviders: ('libc' | 'icu' | 'builtin')[]
+  /** Builtin locales, empty before PostgreSQL 17 */
+  builtinLocales: string[]
+  /** whether ICU rules can be given (PostgreSQL 16 or newer) */
+  icuRules: boolean
+  /** whether a collation version can be given (PostgreSQL 15 or newer) */
+  collationVersion: boolean
+  /** whether a copy strategy can be given (PostgreSQL 15 or newer) */
+  strategy: boolean
+  /** whether an explicit OID can be given (PostgreSQL 15 or newer) */
+  oid: boolean
+}
+
 /** Everything the New database dialog needs about the server. */
 export interface DatabaseCreateOptions {
-  /** server_version_num, e.g. 170002 */
-  versionNum: number
   tablespaces: string[]
   /** server-side encodings PostgreSQL accepts for a database */
   encodings: string[]
@@ -213,6 +220,8 @@ export interface DatabaseCreateOptions {
   icuLocales: string[]
   /** what a copy of template1 inherits */
   templateDefaults: { encoding: string; collate: string; ctype: string; localeProvider: string }
+  /** the options this server takes */
+  supports: CreateSupport
 }
 
 /** The wanted state of a new database. Null or the default means "leave the clause out". */
@@ -245,7 +254,19 @@ export interface DatabaseCreateDraft {
   settings: { name: string; value: string }[]
 }
 
-/** The outcome of an ALTER or DROP DATABASE run. */
+/** The wanted state of an existing database. `settings` is all of them: the server removes the rest. */
+export interface DatabaseDraft {
+  name: string
+  owner: string
+  /** null clears the comment */
+  comment: string | null
+  /** null: no limit */
+  connectionLimit: number | null
+  allowConnections: boolean
+  settings: DatabaseSetting[]
+}
+
+/** The outcome of an ALTER or DROP DATABASE run, or of a dry run that plans it. */
 export interface DatabaseAdminResult {
   ok: boolean
   /** every statement that was planned, in the order they run */
@@ -272,7 +293,10 @@ export interface RoleInfo {
   bypassRls: boolean
   /** null when unlimited (PostgreSQL stores -1) */
   connectionLimit: number | null
-  /** ISO timestamp in UTC, null when the role never expires ('infinity' counts as null) */
+  /**
+   * RFC 3339 with the offset of the session's time zone, such as 2030-06-01T00:00:00.000000+00:00.
+   * null when the role never expires ('infinity' counts as null)
+   */
   validUntil: string | null
   /** roles this role is a member of, sorted */
   memberOf: string[]
@@ -302,7 +326,7 @@ export interface RoleDraft {
   bypassRls: boolean
   /** null: no limit */
   connectionLimit: number | null
-  /** ISO date or date and time; null: no expiry */
+  /** A date (2030-12-31) or a date and time with a zone (2030-12-31T23:59:00Z); null: no expiry */
   validUntil: string | null
   memberOf: string[]
   comment: string | null
@@ -349,6 +373,12 @@ export interface RolePrivileges {
     futureWrite: boolean
     /** default privileges for new tables include at least one of INSERT, UPDATE, DELETE and TRUNCATE */
     futureAnyWrite: boolean
+    /**
+     * the role has a right that read does not keep: CREATE on the schema, REFERENCES, TRIGGER or
+     * MAINTAIN on a table, a right to change a partition, a right on a column, USAGE or UPDATE on
+     * a sequence, or the same in the default privileges of the user pow/view connects as
+     */
+    beyondRead: boolean
   }[]
 }
 
@@ -381,8 +411,8 @@ export interface RelationInfo {
   estimatedRows: number | null
   comment: string | null
   isPartition: boolean
-  /** name of the partitioned table this one is a partition of (same schema) */
-  partitionOf?: string | null
+  /** name of the partitioned table this one is a partition of (same schema), or null */
+  partitionOf: string | null
 }
 
 export interface FunctionInfo {
@@ -397,7 +427,7 @@ export interface FunctionInfo {
   comment: string | null
 }
 
-export interface SequenceInfo {
+interface SequenceInfo {
   oid: number
   schema: string
   name: string
@@ -449,9 +479,9 @@ export interface ColumnInfo {
   nullable: boolean
   defaultValue: string | null
   /** '' | 'a' (always) | 'd' (by default) */
-  identity: string
-  /** '' | 's' (stored) */
-  generated: string
+  identity: '' | 'a' | 'd'
+  /** '' | 's' (stored) | 'v' (virtual) */
+  generated: '' | 's' | 'v'
   comment: string | null
   enumValues: string[] | null
   isPrimaryKey: boolean
@@ -459,10 +489,14 @@ export interface ColumnInfo {
   isUnique: boolean
 }
 
+/** Whether the database fills the column itself, so no value can be given (GENERATED ALWAYS). */
+export const isGenerated = (column: Pick<ColumnInfo, 'identity' | 'generated'>): boolean =>
+  column.identity === 'a' || column.generated !== ''
+
 export interface ConstraintInfo {
   name: string
   /** p = primary key, f = foreign key, u = unique, c = check, x = exclusion */
-  type: 'p' | 'f' | 'u' | 'c' | 'x' | 't' | 'n'
+  type: 'p' | 'f' | 'u' | 'c' | 'x' | 't'
   definition: string
   columns: string[]
   refSchema: string | null
@@ -470,7 +504,7 @@ export interface ConstraintInfo {
   refColumns: string[] | null
 }
 
-export interface IndexInfo {
+interface IndexInfo {
   name: string
   definition: string
   isUnique: boolean
@@ -483,13 +517,13 @@ export interface IndexInfo {
   isConstraint: boolean
 }
 
-export interface TriggerInfo {
+interface TriggerInfo {
   name: string
   definition: string
   enabled: boolean
 }
 
-export interface ReferenceInfo {
+interface ReferenceInfo {
   name: string
   schema: string
   table: string
@@ -516,7 +550,7 @@ export interface RelationDetails {
   referencedBy: ReferenceInfo[]
   /** whether rows can be edited and how they are identified */
   editable: boolean
-  rowIdentity: 'pk' | 'ctid' | 'none'
+  rowIdentity: 'pk' | 'address' | 'none'
   stats: {
     seqScan: number | null
     idxScan: number | null
@@ -574,7 +608,7 @@ export interface RowsRequest {
   search?: string
 }
 
-export interface ResultField {
+interface ResultField {
   name: string
   typeOid: number
   typeName: string
@@ -584,8 +618,8 @@ export interface ResultField {
 export interface RowsResult {
   fields: ResultField[]
   rows: Cell[][]
-  /** ctid of every row when the table has no primary key */
-  ctids: string[] | null
+  /** The key of every row when the table has no primary key, otherwise null. Send it back as `key`. */
+  rowKeys: Record<string, string>[] | null
   hasMore: boolean
   durationMs: number
   sql: string
@@ -596,16 +630,15 @@ export interface CountResult {
   exact: boolean
 }
 
+/** Finds one row: its primary key values, or for a table without one its row address (`tableoid`, `ctid`, `xmin`). */
 export type RowKey = Record<string, Cell>
-
-/** Value written to a cell. `{ default: true }` means "use the column default". */
-export type EditValue = Cell | { default: true }
 
 export interface RowChanges {
   schema: string
   table: string
   updates: { key: RowKey; values: Record<string, Cell> }[]
-  inserts: { values: Record<string, EditValue> }[]
+  /** A column that has no value takes its default. */
+  inserts: { values: Record<string, Cell> }[]
   deletes: { key: RowKey }[]
 }
 
@@ -615,7 +648,6 @@ export interface ApplyChangesResult {
   inserted: number
   deleted: number
   error?: PgErrorInfo & {
-    change?: string
     /** which staged change failed (index into that list of the request) */
     failed?: { kind: 'delete' | 'update' | 'insert'; index: number }
   }
@@ -658,7 +690,9 @@ export interface StatementResult {
   /** 0-based offsets of the statement in the submitted script */
   from: number
   to: number
+  /** PostgreSQL's command tag without its numbers. null when the rows were cut off, because PostgreSQL names a command when it ends */
   command: string | null
+  /** Rows the command changed or returned. null when the rows were cut off */
   rowCount: number | null
   fields: ResultField[]
   rows: Cell[][]
@@ -668,15 +702,16 @@ export interface StatementResult {
 
 export interface ExecuteResult {
   results: StatementResult[]
-  error: (PgErrorInfo & { statementIndex: number; from: number; to: number }) | null
+  /** statementIndex is null when the error belongs to no statement, for example a failed transaction start */
+  error: (PgErrorInfo & { statementIndex: number | null; from: number; to: number }) | null
   notices: { severity: string; message: string }[]
   durationMs: number
   rolledBack: boolean
   cancelled: boolean
 }
 
-/** A value from JSON, such as the plan Postgres returns. Typed so server functions can send it. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+/** A value from JSON, such as the plan Postgres returns. Typed so API responses can carry it. */
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
 /**
  * Why no plan is shown for a statement, when that is not an error. 'needs-values': Postgres could not plan
@@ -730,4 +765,74 @@ export interface SavedView {
   state: SavedViewState
   createdAt: string
   updatedAt: string
+}
+
+/** One row of pg_stat_activity, as the running-queries view expects it. */
+export interface ActivityRow {
+  pid: number
+  datname: string | null
+  usename: string | null
+  applicationName: string | null
+  clientAddr: string | null
+  state: string | null
+  waitEventType: string | null
+  waitEvent: string | null
+  backendStart: string | null
+  xactStart: string | null
+  queryStart: string | null
+  stateChange: string | null
+  query: string
+  /** ms since query_start for active sessions, otherwise since state_change */
+  durationMs: number | null
+  blockedBy: number[]
+  /** pow/view's own pool connections */
+  isPowview: boolean
+}
+
+/** pg_stat_statements summary for the database-health dialog. */
+export interface StatementsHealth {
+  status: 'ok' | 'not-installed' | 'not-loaded' | 'error'
+  /** the Postgres message, when status is 'error' */
+  message: string | null
+  rows: {
+    /** null when the role may not see the text */
+    query: string | null
+    calls: number
+    totalMs: number
+    meanMs: number
+    rows: number
+    /** this statement's share of the total time of all statements in the database (0 to 1) */
+    share: number
+  }[]
+}
+
+/** The database-health dialog payload. */
+export interface DatabaseHealth {
+  /** When the statistics of the current database were last reset, as an ISO string */
+  statsSince: string | null
+  statements: StatementsHealth
+  unusedIndexes: { schema: string; table: string; index: string; bytes: number }[]
+  vacuum: { schema: string; table: string; deadRows: number; liveRows: number; lastVacuum: string | null }[]
+  fullReads: {
+    schema: string
+    table: string
+    seqScans: number
+    indexScans: number
+    rowsRead: number
+    liveRows: number
+  }[]
+}
+
+/** Tables and columns for SQL autocompletion. */
+export interface CompletionSchema {
+  schemas: string[]
+  tables: { schema: string; name: string; columns: string[] }[]
+}
+
+/** The database overview card. */
+export interface DatabaseOverview {
+  counts: { tables: number; views: number; matviews: number; functions: number; schemas: number }
+  largest: { schema: string; name: string; kind: RelationKind; bytes: number; rows: number | null }[]
+  cacheHitRatio: number | null
+  extensions: { name: string; version: string }[]
 }

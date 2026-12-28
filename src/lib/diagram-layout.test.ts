@@ -251,7 +251,7 @@ describe('diagram layout', () => {
     expect(x('public.users')).toBeLessThan(x('public.orders'))
     expect(x('public.products')).toBeLessThan(x('public.order_items'))
     expect(x('other.order_lines')).toBeLessThan(x('public.order_items'))
-    // the rank gap is at least the 120 units of the spec
+    // the gap between two ranks is at least 120 units
     const users = byId(nodes, 'public.users')
     const orders = byId(nodes, 'public.orders')
     expect(orders.x - (users.x + users.width)).toBeGreaterThanOrEqual(120)

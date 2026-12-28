@@ -1,4 +1,5 @@
 import { cellToText } from './format'
+import { isJsonText } from './json-text'
 import { displayIdent, quoteLiteral } from './sql'
 import type { Cell, ValueKind } from './types'
 
@@ -7,23 +8,33 @@ export interface ExportField {
   kind: ValueKind
 }
 
-export function uniqueNames(fields: ExportField[]): string[] {
-  const seen = new Map<string, number>()
-  return fields.map((f) => {
-    const n = seen.get(f.name) ?? 0
-    seen.set(f.name, n + 1)
-    return n === 0 ? f.name : `${f.name}_${n + 1}`
+/** The key of each column in a JSON row. A name that comes back a second time gets a number: `id`, `id_2`. */
+function jsonKeys(fields: ExportField[]): string[] {
+  const taken = new Set(fields.map((f) => f.name))
+  const used = new Set<string>()
+  return fields.map(({ name }) => {
+    let key = name
+    for (let n = 2; used.has(key); n++) if (!taken.has(`${name}_${n}`)) key = `${name}_${n}`
+    used.add(key)
+    return key
   })
 }
 
-export function csvEscape(value: string): string {
+function csvEscape(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
-function toCsv(fields: ExportField[], rows: Cell[][]): string {
-  const lines = [fields.map((f) => csvEscape(f.name)).join(',')]
-  for (const row of rows) lines.push(row.map((v) => csvEscape(cellToText(v))).join(','))
-  return lines.join('\n') + '\n'
+/** One CSV record. A record of one empty value is quoted, or it would read as an empty line. */
+function csvRecord(values: string[]): string {
+  if (values.length === 1 && values[0] === '') return '""'
+  return values.map(csvEscape).join(',')
+}
+
+/** The CSV file of a table: a header line and one line per row, each ended by CRLF. */
+export function toCsv(fields: ExportField[], rows: Cell[][]): string {
+  const lines = [csvRecord(fields.map((f) => f.name))]
+  for (const row of rows) lines.push(csvRecord(row.map((v) => cellToText(v))))
+  return lines.map((line) => `${line}\r\n`).join('')
 }
 
 export function toTsv(fields: ExportField[] | null, rows: Cell[][]): string {
@@ -33,48 +44,53 @@ export function toTsv(fields: ExportField[] | null, rows: Cell[][]): string {
   return lines.join('\n')
 }
 
-export function jsonValue(value: Cell, kind: ValueKind): unknown {
-  if (value === null || typeof value === 'boolean') return value
-  if (kind === 'json') {
-    try {
-      return JSON.parse(value)
-    } catch {
-      return value
-    }
-  }
-  if (kind === 'number' && /^-?\d+(\.\d+)?$/.test(value) && Number.isSafeInteger(Math.trunc(Number(value)))) {
-    return Number(value)
-  }
-  return value
+/** The text of a number as PostgreSQL writes it, with an optional exponent (`1e-07`). */
+const NUMBER_TEXT = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i
+
+/** A number whose integer part a double holds exactly. A larger one is written as text. */
+function isSafeNumber(text: string): boolean {
+  return NUMBER_TEXT.test(text) && Number.isSafeInteger(Math.trunc(Number(text)))
 }
 
-export function rowToObject(fields: ExportField[], row: Cell[]): Record<string, unknown> {
-  const names = uniqueNames(fields)
-  const obj: Record<string, unknown> = {}
-  names.forEach((name, i) => {
-    obj[name] = jsonValue(row[i] ?? null, fields[i]!.kind)
-  })
-  return obj
-}
-
-function toJson(fields: ExportField[], rows: Cell[][]): string {
-  return (
-    JSON.stringify(
-      rows.map((r) => rowToObject(fields, r)),
-      null,
-      2,
-    ) + '\n'
+/** A cell as JSON. Numbers and JSON values are the text that PostgreSQL sent, so they keep every digit. */
+function jsonCell(value: Cell, kind: ValueKind): string {
+  if (
+    typeof value === 'string' &&
+    ((kind === 'number' && isSafeNumber(value)) || (kind === 'json' && isJsonText(value)))
   )
+    return value
+  return JSON.stringify(value)
 }
 
-export function sqlValue(value: Cell, kind: ValueKind): string {
+function jsonObject(keys: string[], fields: ExportField[], row: Cell[], indent: string): string {
+  if (keys.length === 0) return '{}'
+  const members = keys.map(
+    (key, i) => `${indent}  ${JSON.stringify(key)}: ${jsonCell(row[i] ?? null, fields[i]!.kind)}`,
+  )
+  return `{\n${members.join(',\n')}\n${indent}}`
+}
+
+/** One row as a JSON object. */
+export function rowToJson(fields: ExportField[], row: Cell[]): string {
+  return jsonObject(jsonKeys(fields), fields, row, '')
+}
+
+/** The JSON file of a table: an array of objects, one per row. */
+export function toJson(fields: ExportField[], rows: Cell[][]): string {
+  if (rows.length === 0) return '[]\n'
+  const keys = jsonKeys(fields)
+  return `[\n${rows.map((row) => `  ${jsonObject(keys, fields, row, '  ')}`).join(',\n')}\n]\n`
+}
+
+function sqlValue(value: Cell, kind: ValueKind): string {
   if (value === null) return 'NULL'
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
-  if (kind === 'number' && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(value)) return value
+  if (kind === 'number' && NUMBER_TEXT.test(value)) return value
   return quoteLiteral(value)
 }
 
-function toSqlInserts(table: string, fields: ExportField[], rows: Cell[][]): string {
+/** The SQL file of a table: one INSERT per row. */
+export function toSqlInserts(table: string, fields: ExportField[], rows: Cell[][]): string {
   if (rows.length === 0) return `-- no rows\n`
   const cols = fields.map((f) => displayIdent(f.name)).join(', ')
   return (
@@ -86,8 +102,9 @@ function toSqlInserts(table: string, fields: ExportField[], rows: Cell[][]): str
   )
 }
 
-function toMarkdown(fields: ExportField[], rows: Cell[][]): string {
-  const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+/** A GitHub table. A backslash is escaped too: without that, one in front of a `|` would undo its escape. */
+export function toMarkdown(fields: ExportField[], rows: Cell[][]): string {
+  const esc = (s: string) => s.replace(/[\\|]/g, '\\$&').replace(/\n/g, ' ')
   const head = `| ${fields.map((f) => esc(f.name)).join(' | ')} |`
   const sep = `| ${fields.map(() => '---').join(' | ')} |`
   const body = rows.map((r) => `| ${r.map((v) => (v === null ? 'NULL' : esc(cellToText(v)))).join(' | ')} |`)
@@ -103,6 +120,7 @@ function downloadFile(filename: string, content: string, mime: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
+  // Some browsers start the download only after the click has returned, so the URL is released a moment later.
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 

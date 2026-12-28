@@ -1,5 +1,18 @@
 import { describe, expect, test } from 'bun:test'
-import { displayIdent, displayQualified, quoteIdent, quoteLiteral, splitStatements, statementAt } from './sql'
+import cases from '../../crates/powview-core/tests/fixtures/sql-statements.json'
+import reservedWords from '../../crates/powview-core/tests/fixtures/reserved-words.json'
+import {
+  displayIdent,
+  displayQualified,
+  firstKeyword,
+  quoteIdent,
+  quoteLiteral,
+  RESERVED_WORDS,
+  splitStatements,
+  sqlTokens,
+  statementAt,
+  type Token,
+} from './sql'
 
 describe('quoteIdent', () => {
   test.each([
@@ -45,115 +58,102 @@ describe('displayIdent', () => {
   ])('displayQualified(%s, %s)', (schema, name, shown) => {
     expect(displayQualified(schema, name)).toBe(shown)
   })
-})
 
-describe('splitStatements: separators inside quotes', () => {
-  test("a semicolon inside '' stays in the statement", () => {
-    expect(splitStatements("select 'x;y' as v; select 2")).toEqual([
-      { text: "select 'x;y' as v", from: 0, to: 17 },
-      { text: 'select 2', from: 19, to: 27 },
-    ])
-  })
-
-  test("a doubled '' does not end the string", () => {
-    expect(splitStatements("select 'it''s;x'; select 2")).toEqual([
-      { text: "select 'it''s;x'", from: 0, to: 16 },
-      { text: 'select 2', from: 18, to: 26 },
-    ])
-  })
-
-  test('a semicolon inside "" stays in the statement', () => {
-    expect(splitStatements('select "a;b" from t; select 2')).toEqual([
-      { text: 'select "a;b" from t', from: 0, to: 19 },
-      { text: 'select 2', from: 21, to: 29 },
-    ])
-  })
-
-  test('a semicolon inside $$ ... $$ stays in the statement', () => {
-    expect(splitStatements('do $$ begin perform 1; end $$; select 1')).toEqual([
-      { text: 'do $$ begin perform 1; end $$', from: 0, to: 29 },
-      { text: 'select 1', from: 31, to: 39 },
-    ])
-  })
-
-  test('a $tag$ body only closes on the same tag', () => {
-    expect(splitStatements('do $a$ $b$ ; $b$ ; $a$; select 1')).toEqual([
-      { text: 'do $a$ $b$ ; $b$ ; $a$', from: 0, to: 22 },
-      { text: 'select 1', from: 24, to: 32 },
-    ])
-  })
-
-  test("E'' strings honour backslash escapes", () => {
-    expect(splitStatements("select E'it\\'s; x'; select 2")).toEqual([
-      { text: "select E'it\\'s; x'", from: 0, to: 18 },
-      { text: 'select 2', from: 20, to: 28 },
-    ])
-  })
-
-  test('a plain string does not treat a backslash as an escape', () => {
-    expect(splitStatements("select 'a\\'; select 2")).toEqual([
-      { text: "select 'a\\'", from: 0, to: 11 },
-      { text: 'select 2', from: 13, to: 21 },
-    ])
-  })
-
-  test('positional parameters are not dollar quotes', () => {
-    expect(splitStatements('select $1, $2; select 2')).toEqual([
-      { text: 'select $1, $2', from: 0, to: 13 },
-      { text: 'select 2', from: 15, to: 23 },
-    ])
+  test('quotes every word of the reserved-word fixture and no other', () => {
+    for (const word of reservedWords) expect(displayIdent(word)).toBe(`"${word}"`)
+    expect(displayIdent('selection')).toBe('selection')
   })
 })
 
-describe('splitStatements: comments', () => {
-  test('a line comment ends at LF, so a semicolon after it splits', () => {
-    expect(splitStatements('select 1 -- a; b\n; select 2')).toEqual([
-      { text: 'select 1 -- a; b', from: 0, to: 16 },
-      { text: 'select 2', from: 19, to: 27 },
-    ])
-  })
-
-  test('a line comment ends at a lone CR', () => {
-    expect(splitStatements('select 1 -- a; b\r; select 2')).toEqual([
-      { text: 'select 1 -- a; b', from: 0, to: 16 },
-      { text: 'select 2', from: 19, to: 27 },
-    ])
-  })
-
-  test('a line comment ends at CRLF', () => {
-    expect(splitStatements('select 1 -- a; b\r\n; select 2')).toEqual([
-      { text: 'select 1 -- a; b', from: 0, to: 16 },
-      { text: 'select 2', from: 20, to: 28 },
-    ])
-  })
-
-  test('nested block comments hide their semicolons until the outer one closes', () => {
-    expect(splitStatements('/* outer /* nested */ still ; comment */ select 1; select 2')).toEqual([
-      { text: 'select 1', from: 41, to: 49 },
-      { text: 'select 2', from: 51, to: 59 },
-    ])
-  })
-
-  test('a comment-only script has no statements', () => {
-    expect(splitStatements('-- just a comment\n/* and a block */ ;')).toEqual([])
+describe('RESERVED_WORDS (crates/powview-core/tests/fixtures/reserved-words.json)', () => {
+  test('is the list of the fixture', () => {
+    expect([...RESERVED_WORDS]).toEqual(reservedWords)
   })
 })
 
-describe('splitStatements: empty statements and whitespace', () => {
-  test('empty statements between semicolons are skipped', () => {
-    expect(splitStatements(';;  ; select 1 ;;')).toEqual([{ text: 'select 1', from: 6, to: 14 }])
+interface SharedCase {
+  name: string
+  sql: string
+  statements: { text: string; from: number; to: number; command: string | null }[]
+}
+
+// The same cases run on the server (crates/powview-core/src/query/sql.rs), so both lexers agree.
+describe('shared SQL cases (crates/powview-core/tests/fixtures/sql-statements.json)', () => {
+  for (const shared of cases as SharedCase[]) {
+    test(shared.name, () => {
+      const actual = splitStatements(shared.sql).map((s) => ({
+        text: s.text,
+        from: s.from,
+        to: s.to,
+        command: firstKeyword(s.text),
+      }))
+      expect(actual).toEqual(shared.statements)
+    })
+  }
+})
+
+function kinds(sql: string): Token[] {
+  return [...sqlTokens(sql)]
+}
+
+describe('sqlTokens', () => {
+  test('a parameter takes its digits only, the rest is a word', () => {
+    expect(kinds('$12a').map((t) => t.kind)).toEqual(['parameter', 'word'])
   })
 
-  test('trailing whitespace is trimmed from the statement and from its end offset', () => {
-    expect(splitStatements('select 1   \n\t')).toEqual([{ text: 'select 1', from: 0, to: 8 }])
+  test('a $ inside a word never starts a dollar quote', () => {
+    expect(kinds('a$$b').map((t) => t.kind)).toEqual(['word'])
   })
 
-  test('leading whitespace moves the start offset', () => {
-    expect(splitStatements('   select 2 ')).toEqual([{ text: 'select 2', from: 3, to: 11 }])
+  test('an unclosed string runs to the end of the script', () => {
+    expect(kinds("select 'abc; x")).toEqual([
+      { kind: 'word', from: 0, to: 6 },
+      { kind: 'unclosed', from: 7, to: 14 },
+    ])
   })
 
-  test('empty input has no statements', () => {
-    expect(splitStatements('')).toEqual([])
+  test('an unclosed block comment is one unclosed token', () => {
+    expect(kinds('select /* x')).toEqual([
+      { kind: 'word', from: 0, to: 6 },
+      { kind: 'unclosed', from: 7, to: 11 },
+    ])
+  })
+
+  test('a non-ASCII space after the first token is a word character', () => {
+    expect(kinds('select\u00a01')).toEqual([{ kind: 'word', from: 0, to: 8 }])
+  })
+
+  test('a non-ASCII space before the first token is skipped', () => {
+    expect(kinds('\u00a0select')).toEqual([{ kind: 'word', from: 1, to: 7 }])
+  })
+
+  test('parentheses are tokens of their own', () => {
+    expect(kinds('()').map((t) => t.kind)).toEqual(['open', 'close'])
+  })
+
+  test('only a semicolon that ends its statement is a semicolon token', () => {
+    expect(kinds('a; (;) ;b').map((t) => t.kind)).toEqual([
+      'word',
+      'semicolon',
+      'open',
+      'other',
+      'close',
+      'semicolon',
+      'word',
+    ])
+  })
+})
+
+describe('firstKeyword', () => {
+  test.each([
+    ['select 1', 'select'],
+    ['  -- note\n /* more */ (Insert into t)', 'insert'],
+    ['((values (1)))', 'values'],
+    ['1 + 1', null],
+    ["'x'", null],
+    ['', null],
+  ])('%s', (sql, keyword) => {
+    expect(firstKeyword(sql)).toBe(keyword)
   })
 })
 

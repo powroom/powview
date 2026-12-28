@@ -12,7 +12,9 @@ pow/view is a web app for browsing and managing PostgreSQL databases. Open it in
 npx powview
 ```
 
-pow/view opens at http://127.0.0.1:3333. It runs on Bun. If Bun is missing, `powview` asks before it installs Bun, and that copy goes only into `~/.powview/runtime`. Flags, data folders, and updates are in [Install and update](docs/install.md).
+`bunx powview`, `pnpm dlx powview`, and `yarn dlx powview` do the same.
+
+pow/view opens at http://127.0.0.1:3333. The first run downloads the native binary for your platform from GitHub Releases and caches it in `~/.powview/bin`; nothing else is installed. Flags, data folders, and updates are in [Install and update](docs/install.md).
 
 **With Docker** (needs [Docker](https://docs.docker.com/get-docker/)):
 
@@ -39,7 +41,7 @@ The first time you open pow/view, create an admin account. Enter a username and 
 Click **Add connection**, then paste a connection URL, such as `postgresql://user:password@host:5432/database_name`. The other fields fill in by themselves. Click **Test connection**, then **Save & connect**.
 
 - **Databases on your computer**: inside Docker, `localhost` means the container. Use `host.docker.internal` instead. See [Databases on your machine](docs/configuration.md#databases-on-your-machine-and-other-containers).
-- **Supported PostgreSQL versions**: 14 to 18.
+- **Supported PostgreSQL versions**: 14 to 19.
 - **Read-only** connections can only read. **Production** connections ask you to confirm every change. See [Production mode](docs/configuration.md#production-mode).
 
 ## What you can do

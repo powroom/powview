@@ -7,16 +7,17 @@ import {
   SquareTerminalIcon,
   TriangleAlertIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { ExportMenu } from '@/components/app/export-menu'
 import { DataGrid } from '@/components/grid/data-grid'
 import type { GridColumn, GridRow } from '@/components/grid/types'
-import { LazyRowDrawer, preloadRowDrawer } from '@/components/table/row-drawer-lazy'
+import { LazyRowDrawer, warmRowDrawer } from '@/components/table/row-drawer-lazy'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Spinner } from '@/components/ui/spinner'
+import { useIdleWarmup } from '@/hooks/use-idle-warmup'
 import { isMac, modKey } from '@/hooks/use-hotkey'
 import { exportRows, toTsv } from '@/lib/export'
 import { copyWithToast } from '@/components/app/copy-feedback'
@@ -40,9 +41,7 @@ function commandSummary(r: StatementResult): string {
     if (r.truncated) return `${formatCount(r.rows.length)}+ rows`
     return countLabel(r.rowCount ?? r.rows.length, 'row')
   }
-  if (r.command && r.rowCount != null && /INSERT|UPDATE|DELETE|MERGE|COPY|MOVE|FETCH/.test(r.command)) {
-    return `${r.command} ${formatCount(r.rowCount)}`
-  }
+  if (r.command && r.rowCount != null) return `${r.command} ${formatCount(r.rowCount)}`
   return r.command ?? 'OK'
 }
 
@@ -171,19 +170,7 @@ export function ResultsPanel({
   }, [timerStart])
 
   // the drawer's code is fetched while the browser is idle, so the first open is instant
-  useEffect(() => {
-    const warm = () => {
-      preloadRowDrawer().catch(() => {
-        // a failed warm-up is harmless: opening the drawer loads it again and reports the error then
-      })
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm)
-      return () => window.cancelIdleCallback(id)
-    }
-    const timer = window.setTimeout(warm, 1500)
-    return () => window.clearTimeout(timer)
-  }, [])
+  useIdleWarmup(warmRowDrawer, 1500)
   // a tick from an earlier run is ignored, so the timer restarts at 0 on each run
   const elapsed = timerStart && tick && tick.startedAt === timerStart ? tick.now - timerStart : 0
 
@@ -366,7 +353,7 @@ export function ResultsPanel({
                   {result.error.detail && <span className="whitespace-pre-wrap">{result.error.detail}</span>}
                   {result.error.hint && <span>Hint: {result.error.hint}</span>}
                   {result.error.where && <span className="font-mono text-xs">{result.error.where}</span>}
-                  {result.error.statementIndex >= 0 && (
+                  {result.error.statementIndex !== null && (
                     <span className="text-xs">
                       In statement {result.error.statementIndex + 1}
                       {result.results.length === 1 && '. The statement before it ran successfully'}
@@ -410,7 +397,7 @@ export function ResultsPanel({
                 key={`n${i}`}
               >
                 <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
-                <span className="min-w-0 break-words">
+                <span className="min-w-0 whitespace-pre-wrap break-words">
                   <span className="me-2 font-mono text-muted-foreground text-xs">{n.severity}</span>
                   {n.message}
                 </span>

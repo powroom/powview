@@ -62,8 +62,19 @@ describe('validateValue', () => {
       { kind: 'text', typeName: 'varchar', fullType: 'character varying(5)' },
       'Too long: 6 characters, the limit is 5',
     )
+    ok('😀😀😀😀😀', { kind: 'text', typeName: 'varchar', fullType: 'character varying(5)' })
+    bad(
+      '😀😀😀😀😀😀',
+      { kind: 'text', typeName: 'varchar', fullType: 'character varying(5)' },
+      'Too long: 6 characters, the limit is 5',
+    )
     bad('x', { kind: 'enum', typeName: 'order_status', enumValues: ['paid'] }, 'Must be one of: paid')
   })
+  test('a boolean is any text that PostgreSQL reads as one', () => {
+    for (const text of ['t', 'TR', 'yes', 'of', ' 1 ']) ok(text, { kind: 'boolean', typeName: 'bool' })
+    for (const text of ['o', 'maybe', '2']) bad(text, { kind: 'boolean', typeName: 'bool' }, 'Must be true or false')
+  })
+
   test('arrays check every item', () => {
     ok('{1,2,3}', { kind: 'array', typeName: 'int4[]' })
     bad('{1,x,3}', { kind: 'array', typeName: 'int4[]' }, 'Item 2: Must be a whole number')

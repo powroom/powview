@@ -14,6 +14,15 @@ updates:
       - dependency-name: '@babel/core'
         update-types: [version-update:semver-major]
 
+  - package-ecosystem: cargo
+    directory: /crates
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        patterns: ['*']
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

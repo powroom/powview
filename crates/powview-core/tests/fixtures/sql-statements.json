@@ -1,0 +1,1839 @@
+[
+  {
+    "name": "several statements",
+    "sql": "select 1; select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 10,
+        "to": 18,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "empty statements",
+    "sql": ";;  ; select 1 ;;",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 6,
+        "to": 14,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "comment only",
+    "sql": "-- only a comment",
+    "statements": []
+  },
+  {
+    "name": "block comments and a semicolon, no statement",
+    "sql": "/* note */ ; -- end",
+    "statements": []
+  },
+  {
+    "name": "empty text",
+    "sql": "",
+    "statements": []
+  },
+  {
+    "name": "white space only",
+    "sql": "  \t\r\n  ",
+    "statements": []
+  },
+  {
+    "name": "leading and trailing white space",
+    "sql": "  select 2 \t\n",
+    "statements": [
+      {
+        "text": "select 2",
+        "from": 2,
+        "to": 10,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "blank lines between statements",
+    "sql": "  select 1;\n\nselect 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 2,
+        "to": 10,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 13,
+        "to": 21,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 in front of a statement at the start of the script",
+    "sql": " select 1",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 1,
+        "to": 9,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+0085 in front of a statement after a semicolon",
+    "sql": "select 1;select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 10,
+        "to": 18,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 and U+0085 alone between two semicolons",
+    "sql": "select 1; ;select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 12,
+        "to": 20,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 after the last semicolon",
+    "sql": "select 1; ",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 between two words is a word character",
+    "sql": "select a b from t",
+    "statements": [
+      {
+        "text": "select a b from t",
+        "from": 0,
+        "to": 17,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 at the end of a statement is cut off",
+    "sql": "select 1 ;select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 10,
+        "to": 18,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "PostgreSQL reads U+00A0 before $$ as a name: four statements",
+    "sql": "SELECT 1  $$;COMMIT;DROP TABLE t;SELECT 2  $$",
+    "statements": [
+      {
+        "text": "SELECT 1  $$",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      },
+      {
+        "text": "COMMIT",
+        "from": 13,
+        "to": 19,
+        "command": "commit"
+      },
+      {
+        "text": "DROP TABLE t",
+        "from": 20,
+        "to": 32,
+        "command": "drop"
+      },
+      {
+        "text": "SELECT 2  $$",
+        "from": 33,
+        "to": 45,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 in front of a statement between comments",
+    "sql": "/* a */ -- b\n select 1",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 14,
+        "to": 22,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+FEFF is not white space",
+    "sql": "﻿select 1;",
+    "statements": [
+      {
+        "text": "﻿select 1",
+        "from": 0,
+        "to": 9,
+        "command": "﻿select"
+      }
+    ]
+  },
+  {
+    "name": "NEL inside a word is a word character",
+    "sql": "select ab c",
+    "statements": [
+      {
+        "text": "select ab c",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "ASCII white space: tab, form feed and vertical tab",
+    "sql": "select\t1\f;\u000bselect 2",
+    "statements": [
+      {
+        "text": "select\t1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 11,
+        "to": 19,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment ends before LF",
+    "sql": "select 1 -- a;b\n; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- a;b",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment ends before CR",
+    "sql": "select 1 -- x\r; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- x",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 16,
+        "to": 24,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment ends before CRLF",
+    "sql": "select 1 -- x\r\n; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- x",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 17,
+        "to": 25,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "nested block comments",
+    "sql": "/* a /* b */ c */ select 1; select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 28,
+        "to": 36,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a semicolon inside a block comment",
+    "sql": "select /* ; */ 1; select 2",
+    "statements": [
+      {
+        "text": "select /* ; */ 1",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a semicolon inside a string",
+    "sql": "select ';' as x; select 2",
+    "statements": [
+      {
+        "text": "select ';' as x",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 17,
+        "to": 25,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a semicolon inside a quoted name",
+    "sql": "select \"a;b\" from t; select 2",
+    "statements": [
+      {
+        "text": "select \"a;b\" from t",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 21,
+        "to": 29,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "doubled quotes in a string",
+    "sql": "select 'it''s;x'; select 2",
+    "statements": [
+      {
+        "text": "select 'it''s;x'",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "four quotes are one string",
+    "sql": "select '''';x; select 2",
+    "statements": [
+      {
+        "text": "select ''''",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      },
+      {
+        "text": "x",
+        "from": 12,
+        "to": 13,
+        "command": "x"
+      },
+      {
+        "text": "select 2",
+        "from": 15,
+        "to": 23,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a backslash in a plain string is ordinary",
+    "sql": "select 'a\\'; select 2",
+    "statements": [
+      {
+        "text": "select 'a\\'",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 13,
+        "to": 21,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "E'a\\';b' is one escape string",
+    "sql": "select E'a\\';b'",
+    "statements": [
+      {
+        "text": "select E'a\\';b'",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "e'\\\\' ends after two backslashes",
+    "sql": "select e'\\\\'; select 2",
+    "statements": [
+      {
+        "text": "select e'\\\\'",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 14,
+        "to": 22,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "xE'\\' is a name followed by a plain string",
+    "sql": "select xE'\\'; select 2",
+    "statements": [
+      {
+        "text": "select xE'\\'",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 14,
+        "to": 22,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "E after a digit starts an escape string",
+    "sql": "select 1E'\\';x'; select 2",
+    "statements": [
+      {
+        "text": "select 1E'\\';x'",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 17,
+        "to": 25,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "escape string continues after a line break (LF)",
+    "sql": "select E'a'\n'b\\';c'; select 2",
+    "statements": [
+      {
+        "text": "select E'a'\n'b\\';c'",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 21,
+        "to": 29,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "escape string continues after a line break (CR)",
+    "sql": "select E'a'\r'b\\';c'; select 2",
+    "statements": [
+      {
+        "text": "select E'a'\r'b\\';c'",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 21,
+        "to": 29,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "escape string continues across a -- comment that ends a line",
+    "sql": "select E'a' -- x\n'b\\';c'; select 2",
+    "statements": [
+      {
+        "text": "select E'a' -- x\n'b\\';c'",
+        "from": 0,
+        "to": 24,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 26,
+        "to": 34,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "escape string continues through two more segments",
+    "sql": "select E'a'\n'b'\n'c\\';d'; select 2",
+    "statements": [
+      {
+        "text": "select E'a'\n'b'\n'c\\';d'",
+        "from": 0,
+        "to": 23,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 25,
+        "to": 33,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "escape string does not continue without a line break",
+    "sql": "select E'a' '\\'; select 2",
+    "statements": [
+      {
+        "text": "select E'a' '\\'",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 17,
+        "to": 25,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a block comment stops the escape string continuation",
+    "sql": "select E'a' /* x */\n'\\'; select 2",
+    "statements": [
+      {
+        "text": "select E'a' /* x */\n'\\'",
+        "from": 0,
+        "to": 23,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 25,
+        "to": 33,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "plain strings joined by a line break",
+    "sql": "select 'a'\n'b;c'; select 2",
+    "statements": [
+      {
+        "text": "select 'a'\n'b;c'",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "the escape string attack: three statements for PostgreSQL",
+    "sql": "SELECT E'a'\n'\\' , '; COMMIT; DROP TABLE t; --'",
+    "statements": [
+      {
+        "text": "SELECT E'a'\n'\\' , '",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      },
+      {
+        "text": "COMMIT",
+        "from": 21,
+        "to": 27,
+        "command": "commit"
+      },
+      {
+        "text": "DROP TABLE t",
+        "from": 29,
+        "to": 41,
+        "command": "drop"
+      }
+    ]
+  },
+  {
+    "name": "dollar quote with an empty tag",
+    "sql": "select $$a;b$$; select 2",
+    "statements": [
+      {
+        "text": "select $$a;b$$",
+        "from": 0,
+        "to": 14,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 16,
+        "to": 24,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "dollar quote with a tag",
+    "sql": "select $tag$a;b$tag$; select 2",
+    "statements": [
+      {
+        "text": "select $tag$a;b$tag$",
+        "from": 0,
+        "to": 20,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 22,
+        "to": 30,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "dollar quotes with nested tags close on the same tag",
+    "sql": "select $a$ $b$ ; $b$ ; $a$; select 2",
+    "statements": [
+      {
+        "text": "select $a$ $b$ ; $b$ ; $a$",
+        "from": 0,
+        "to": 26,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 28,
+        "to": 36,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "dollar quote tag with a non-ASCII character",
+    "sql": "select $é$a;b$é$; select 2",
+    "statements": [
+      {
+        "text": "select $é$a;b$é$",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "$1$ is a parameter and a dollar sign",
+    "sql": "select $1$; select 2",
+    "statements": [
+      {
+        "text": "select $1$",
+        "from": 0,
+        "to": 10,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 12,
+        "to": 20,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a$b$c is one word",
+    "sql": "select a$b$c; select 2",
+    "statements": [
+      {
+        "text": "select a$b$c",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 14,
+        "to": 22,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "1$$;$$ starts a dollar quote after a number",
+    "sql": "select 1$$;$$; select 2",
+    "statements": [
+      {
+        "text": "select 1$$;$$",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 15,
+        "to": 23,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a parameter",
+    "sql": "select $1; select 2",
+    "statements": [
+      {
+        "text": "select $1",
+        "from": 0,
+        "to": 9,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 11,
+        "to": 19,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "$12a is a parameter and a word (PostgreSQL refuses it)",
+    "sql": "select $12a; select 2",
+    "statements": [
+      {
+        "text": "select $12a",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 13,
+        "to": 21,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "emoji before and after a semicolon: UTF-16 offsets",
+    "sql": "select '😀'; select '😀'",
+    "statements": [
+      {
+        "text": "select '😀'",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      },
+      {
+        "text": "select '😀'",
+        "from": 13,
+        "to": 24,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "an emoji is a word",
+    "sql": "😀 ; select 1",
+    "statements": [
+      {
+        "text": "😀",
+        "from": 0,
+        "to": 2,
+        "command": "😀"
+      },
+      {
+        "text": "select 1",
+        "from": 5,
+        "to": 13,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "parentheses before the command",
+    "sql": "(select 1) union (select 2)",
+    "statements": [
+      {
+        "text": "(select 1) union (select 2)",
+        "from": 0,
+        "to": 27,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a statement that starts with a number has no command",
+    "sql": "1 + 2; select 3",
+    "statements": [
+      {
+        "text": "1 + 2",
+        "from": 0,
+        "to": 5,
+        "command": null
+      },
+      {
+        "text": "select 3",
+        "from": 7,
+        "to": 15,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a statement that starts with a string has no command",
+    "sql": "'a' ; select 1",
+    "statements": [
+      {
+        "text": "'a'",
+        "from": 0,
+        "to": 3,
+        "command": null
+      },
+      {
+        "text": "select 1",
+        "from": 6,
+        "to": 14,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a statement that starts with a quoted name has no command",
+    "sql": "\"t\" ; select 1",
+    "statements": [
+      {
+        "text": "\"t\"",
+        "from": 0,
+        "to": 3,
+        "command": null
+      },
+      {
+        "text": "select 1",
+        "from": 6,
+        "to": 14,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "the command is lower case",
+    "sql": "SeLeCt 1; DELETE FROM t",
+    "statements": [
+      {
+        "text": "SeLeCt 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "DELETE FROM t",
+        "from": 10,
+        "to": 23,
+        "command": "delete"
+      }
+    ]
+  },
+  {
+    "name": "a leading comment is not part of the statement text",
+    "sql": "-- note\nCOPY t FROM STDIN",
+    "statements": [
+      {
+        "text": "COPY t FROM STDIN",
+        "from": 8,
+        "to": 25,
+        "command": "copy"
+      }
+    ]
+  },
+  {
+    "name": "block comments before the command",
+    "sql": "/* a */ -- b\n /* c */ select 1",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 22,
+        "to": 30,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment at the end stays in the text",
+    "sql": "select 1 -- end",
+    "statements": [
+      {
+        "text": "select 1 -- end",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a block comment at the end stays in the text",
+    "sql": "select 1 /* end */",
+    "statements": [
+      {
+        "text": "select 1 /* end */",
+        "from": 0,
+        "to": 18,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed block comment after a semicolon",
+    "sql": "select 1; /* open",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      },
+      {
+        "text": "/* open",
+        "from": 10,
+        "to": 17,
+        "command": null
+      }
+    ]
+  },
+  {
+    "name": "unclosed nested block comment takes the rest",
+    "sql": "/* a /* b */ c",
+    "statements": [
+      {
+        "text": "/* a /* b */ c",
+        "from": 0,
+        "to": 14,
+        "command": null
+      }
+    ]
+  },
+  {
+    "name": "unclosed string takes the rest",
+    "sql": "select 'abc",
+    "statements": [
+      {
+        "text": "select 'abc",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed quoted name takes the rest",
+    "sql": "select \"abc; x",
+    "statements": [
+      {
+        "text": "select \"abc; x",
+        "from": 0,
+        "to": 14,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed dollar quote takes the rest",
+    "sql": "select $$abc; x",
+    "statements": [
+      {
+        "text": "select $$abc; x",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed tagged dollar quote takes the rest",
+    "sql": "select $t$ a; $u$",
+    "statements": [
+      {
+        "text": "select $t$ a; $u$",
+        "from": 0,
+        "to": 17,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed escape string takes the rest",
+    "sql": "select E'abc\\",
+    "statements": [
+      {
+        "text": "select E'abc\\",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "unclosed continued escape string takes the rest",
+    "sql": "select E'a'\n'b;c",
+    "statements": [
+      {
+        "text": "select E'a'\n'b;c",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "SET with a block comment before TRANSACTION",
+    "sql": "SET /* x */ TRANSACTION READ ONLY",
+    "statements": [
+      {
+        "text": "SET /* x */ TRANSACTION READ ONLY",
+        "from": 0,
+        "to": 33,
+        "command": "set"
+      }
+    ]
+  },
+  {
+    "name": "a semicolon inside a string, one statement",
+    "sql": "select ';' as x",
+    "statements": [
+      {
+        "text": "select ';' as x",
+        "from": 0,
+        "to": 15,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a semicolon inside a string, then a second statement",
+    "sql": "select 'x;y' as v; select 2",
+    "statements": [
+      {
+        "text": "select 'x;y' as v",
+        "from": 0,
+        "to": 17,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 19,
+        "to": 27,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a quoted name with a semicolon, one statement",
+    "sql": "select \"a;b\"",
+    "statements": [
+      {
+        "text": "select \"a;b\"",
+        "from": 0,
+        "to": 12,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a quoted name with a semicolon, then a second statement",
+    "sql": "select \"a;b\" from t; select 2",
+    "statements": [
+      {
+        "text": "select \"a;b\" from t",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 21,
+        "to": 29,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a dollar quote with a semicolon, one statement",
+    "sql": "select $$a;b$$",
+    "statements": [
+      {
+        "text": "select $$a;b$$",
+        "from": 0,
+        "to": 14,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a tagged dollar quote with a semicolon, one statement",
+    "sql": "select $tag$a;b$tag$",
+    "statements": [
+      {
+        "text": "select $tag$a;b$tag$",
+        "from": 0,
+        "to": 20,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a do block with a semicolon in its dollar quotes",
+    "sql": "do $$ begin perform 1; end $$; select 1",
+    "statements": [
+      {
+        "text": "do $$ begin perform 1; end $$",
+        "from": 0,
+        "to": 29,
+        "command": "do"
+      },
+      {
+        "text": "select 1",
+        "from": 31,
+        "to": 39,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "nested dollar tags in a do block",
+    "sql": "do $a$ $b$ ; $b$ ; $a$; select 1",
+    "statements": [
+      {
+        "text": "do $a$ $b$ ; $b$ ; $a$",
+        "from": 0,
+        "to": 22,
+        "command": "do"
+      },
+      {
+        "text": "select 1",
+        "from": 24,
+        "to": 32,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "an escape string with an escaped quote and a semicolon",
+    "sql": "select E'it\\'s; x'; select 2",
+    "statements": [
+      {
+        "text": "select E'it\\'s; x'",
+        "from": 0,
+        "to": 18,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 20,
+        "to": 28,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a comment before a semicolon",
+    "sql": "/* note */; select 1",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 12,
+        "to": 20,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a block comment with a nested comment before a statement",
+    "sql": "/* a /* b */ c */ select 1",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 18,
+        "to": 26,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment that holds a semicolon, then a second statement",
+    "sql": "select 1 -- ;\n; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- ;",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 16,
+        "to": 24,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment with a semicolon ends before LF",
+    "sql": "select 1 -- a; b\n; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- a; b",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 19,
+        "to": 27,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment with a semicolon ends before CR",
+    "sql": "select 1 -- a; b\r; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- a; b",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 19,
+        "to": 27,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment with a semicolon ends before CRLF",
+    "sql": "select 1 -- a; b\r\n; select 2",
+    "statements": [
+      {
+        "text": "select 1 -- a; b",
+        "from": 0,
+        "to": 16,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 20,
+        "to": 28,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a nested block comment with semicolons",
+    "sql": "/* outer /* nested */ still ; comment */ select 1; select 2",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 41,
+        "to": 49,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 51,
+        "to": 59,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a line comment and a block comment, no statement",
+    "sql": "-- just a comment\n/* and a block */ ;",
+    "statements": []
+  },
+  {
+    "name": "trailing spaces, LF and tab",
+    "sql": "select 1   \n\t",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "leading and trailing spaces",
+    "sql": "   select 2 ",
+    "statements": [
+      {
+        "text": "select 2",
+        "from": 3,
+        "to": 11,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+0085 after the last token of a statement",
+    "sql": "select 1;",
+    "statements": [
+      {
+        "text": "select 1",
+        "from": 0,
+        "to": 8,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "parameters separated by a comma",
+    "sql": "select $1, $2; select 2",
+    "statements": [
+      {
+        "text": "select $1, $2",
+        "from": 0,
+        "to": 13,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 15,
+        "to": 23,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "offsets after a non-BMP character",
+    "sql": "select '😀'; select 2",
+    "statements": [
+      {
+        "text": "select '😀'",
+        "from": 0,
+        "to": 11,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 13,
+        "to": 21,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a dollar tag has no length limit",
+    "sql": "select $😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀$ a; $😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀$; select 2",
+    "statements": [
+      {
+        "text": "select $😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀$ a; $😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀$",
+        "from": 0,
+        "to": 807,
+        "command": "select"
+      },
+      {
+        "text": "select 2",
+        "from": 809,
+        "to": 817,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a routine body as in the editor, then another statement",
+    "sql": "CREATE FUNCTION one() RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT 1;\nEND;\nSELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION one() RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT 1;\nEND",
+        "from": 0,
+        "to": 75,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 77,
+        "to": 85,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a rule with semicolons in parentheses, then another statement",
+    "sql": "CREATE RULE r AS ON INSERT TO t DO ALSO (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2));\nSELECT 3",
+    "statements": [
+      {
+        "text": "CREATE RULE r AS ON INSERT TO t DO ALSO (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2))",
+        "from": 0,
+        "to": 92,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 3",
+        "from": 94,
+        "to": 102,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "CREATE OR REPLACE PROCEDURE with two statements in its body",
+    "sql": "CREATE OR REPLACE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC INSERT INTO t VALUES (1); INSERT INTO t VALUES (2); END;\nSELECT 3",
+    "statements": [
+      {
+        "text": "CREATE OR REPLACE PROCEDURE p() LANGUAGE sql BEGIN ATOMIC INSERT INTO t VALUES (1); INSERT INTO t VALUES (2); END",
+        "from": 0,
+        "to": 113,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 3",
+        "from": 115,
+        "to": 123,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a body with CASE and a nested CASE",
+    "sql": "CREATE FUNCTION f(x int) RETURNS text LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN x > 0 THEN CASE WHEN x > 9 THEN 'big' ELSE 'small' END ELSE 'none' END; END;\nSELECT 4",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f(x int) RETURNS text LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN x > 0 THEN CASE WHEN x > 9 THEN 'big' ELSE 'small' END ELSE 'none' END; END",
+        "from": 0,
+        "to": 156,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 4",
+        "from": 158,
+        "to": 166,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN alone is one statement",
+    "sql": "BEGIN",
+    "statements": [
+      {
+        "text": "BEGIN",
+        "from": 0,
+        "to": 5,
+        "command": "begin"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN, SELECT and END are three statements",
+    "sql": "BEGIN; SELECT 1; END;",
+    "statements": [
+      {
+        "text": "BEGIN",
+        "from": 0,
+        "to": 5,
+        "command": "begin"
+      },
+      {
+        "text": "SELECT 1",
+        "from": 7,
+        "to": 15,
+        "command": "select"
+      },
+      {
+        "text": "END",
+        "from": 17,
+        "to": 20,
+        "command": "end"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN ATOMIC outside a routine opens no body",
+    "sql": "BEGIN ATOMIC SELECT 1; END",
+    "statements": [
+      {
+        "text": "BEGIN ATOMIC SELECT 1",
+        "from": 0,
+        "to": 21,
+        "command": "begin"
+      },
+      {
+        "text": "END",
+        "from": 23,
+        "to": 26,
+        "command": "end"
+      }
+    ]
+  },
+  {
+    "name": "a function called begin opens no body",
+    "sql": "CREATE FUNCTION begin() RETURNS int LANGUAGE sql RETURN 1; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION begin() RETURNS int LANGUAGE sql RETURN 1",
+        "from": 0,
+        "to": 57,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 59,
+        "to": 67,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN ATOMIC in a string opens no body",
+    "sql": "CREATE FUNCTION f() RETURNS text LANGUAGE sql RETURN 'BEGIN ATOMIC'; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS text LANGUAGE sql RETURN 'BEGIN ATOMIC'",
+        "from": 0,
+        "to": 67,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 69,
+        "to": 77,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN ATOMIC in a comment opens no body",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql -- BEGIN ATOMIC\nRETURN 1; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql -- BEGIN ATOMIC\nRETURN 1",
+        "from": 0,
+        "to": 69,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 71,
+        "to": 79,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN ATOMIC in quotes opens no body",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql \"BEGIN\" ATOMIC; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql \"BEGIN\" ATOMIC",
+        "from": 0,
+        "to": 59,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 61,
+        "to": 69,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a body in dollar quotes with semicolons",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN x := 1; RETURN x; END $$; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN x := 1; RETURN x; END $$",
+        "from": 0,
+        "to": 85,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 87,
+        "to": 95,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "an open parenthesis that never closes takes the rest",
+    "sql": "SELECT (1; SELECT 2",
+    "statements": [
+      {
+        "text": "SELECT (1; SELECT 2",
+        "from": 0,
+        "to": 19,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a closing parenthesis too many is ignored",
+    "sql": "SELECT 1); SELECT 2",
+    "statements": [
+      {
+        "text": "SELECT 1)",
+        "from": 0,
+        "to": 9,
+        "command": "select"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 11,
+        "to": 19,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "parentheses count from zero after a stray closing one",
+    "sql": "SELECT 1); SELECT (2; SELECT 3",
+    "statements": [
+      {
+        "text": "SELECT 1)",
+        "from": 0,
+        "to": 9,
+        "command": "select"
+      },
+      {
+        "text": "SELECT (2; SELECT 3",
+        "from": 11,
+        "to": 30,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "create function in mixed case",
+    "sql": "Create Or Replace Function f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END; SELECT 2",
+    "statements": [
+      {
+        "text": "Create Or Replace Function f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END",
+        "from": 0,
+        "to": 82,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 84,
+        "to": 92,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a comment between BEGIN and ATOMIC",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN /* a; b */ ATOMIC SELECT 1; END; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN /* a; b */ ATOMIC SELECT 1; END",
+        "from": 0,
+        "to": 82,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 84,
+        "to": 92,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a body that never closes takes the rest",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; SELECT 2",
+        "from": 0,
+        "to": 76,
+        "command": "create"
+      }
+    ]
+  },
+  {
+    "name": "a label end in a body closes it, as in psql",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1 AS end; SELECT 2; END; SELECT 3",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1 AS end",
+        "from": 0,
+        "to": 73,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 75,
+        "to": 83,
+        "command": "select"
+      },
+      {
+        "text": "END",
+        "from": 85,
+        "to": 88,
+        "command": "end"
+      },
+      {
+        "text": "SELECT 3",
+        "from": 90,
+        "to": 98,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "a case or end in parentheses in a body counts for nothing",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT (t.end) FROM t; END; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT (t.end) FROM t; END",
+        "from": 0,
+        "to": 84,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 86,
+        "to": 94,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "BEGIN ATOMIC in a body opens a level, as in psql",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC BEGIN ATOMIC SELECT 1; END; END; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC BEGIN ATOMIC SELECT 1; END; END",
+        "from": 0,
+        "to": 89,
+        "command": "create"
+      },
+      {
+        "text": "SELECT 2",
+        "from": 91,
+        "to": 99,
+        "command": "select"
+      }
+    ]
+  },
+  {
+    "name": "U+00A0 after a semicolon in a body is a name, so END does not close it",
+    "sql": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END; SELECT 2",
+    "statements": [
+      {
+        "text": "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END; SELECT 2",
+        "from": 0,
+        "to": 81,
+        "command": "create"
+      }
+    ]
+  }
+]

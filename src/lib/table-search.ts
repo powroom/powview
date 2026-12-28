@@ -1,15 +1,9 @@
-// Parses the URL search params of a table page. Runs in the browser (TanStack Router's
-// validateSearch), so it is plain TypeScript and adds nothing to the client bundle.
+// Parses the URL search params of a table page (the route's `validateSearch`).
 import type { TableSearch } from '@/components/table/table-data'
 import { FILTER_OPERATORS, type FilterOperator } from '@/lib/types'
-
-type Plain = Record<string, unknown>
+import { isRecord } from '@/lib/utils'
 
 const TABS = ['data', 'structure', 'ddl'] as const
-
-function isPlainObject(value: unknown): value is Plain {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** A whole number in [min, max], read the way Number() reads it. */
 function wholeNumber(value: unknown, min: number, max = Infinity): number | undefined {
@@ -25,7 +19,7 @@ function parseSort(value: unknown): TableSearch['sort'] {
   if (!Array.isArray(value)) return undefined
   const out: NonNullable<TableSearch['sort']> = []
   for (const item of value) {
-    if (!isPlainObject(item)) return undefined
+    if (!isRecord(item)) return undefined
     const column = optionalString(item.column)
     const direction = item.direction
     if (column === undefined || (direction !== 'asc' && direction !== 'desc')) return undefined
@@ -38,7 +32,7 @@ function parseFilters(value: unknown): TableSearch['filters'] {
   if (!Array.isArray(value)) return undefined
   const out: NonNullable<TableSearch['filters']> = []
   for (const item of value) {
-    if (!isPlainObject(item)) return undefined
+    if (!isRecord(item)) return undefined
     const column = optionalString(item.column)
     const op = item.op
     if (column === undefined || !(FILTER_OPERATORS as readonly unknown[]).includes(op)) return undefined

@@ -102,9 +102,6 @@ export function layoutSchemaDiagram(diagram: SchemaDiagram, options: { showAllCo
   const realTables = new Map<string, DiagramTable>()
   for (const t of diagram.tables) realTables.set(nodeIdOf(diagram.schema, t.name), t)
 
-  // Only FKs whose source is a table of this diagram (the server already guarantees this).
-  const fks = diagram.foreignKeys.filter((fk) => realTables.has(nodeIdOf(diagram.schema, fk.fromTable)))
-
   // Columns that must stay visible in keys mode: PK, FK, and both ends of every FK column pair.
   const keyNames = new Map<string, Set<string>>()
   const ghosts = new Map<string, { schema: string; name: string; columns: string[] }>()
@@ -114,7 +111,7 @@ export function layoutSchemaDiagram(diagram: SchemaDiagram, options: { showAllCo
     for (const n of names) set.add(n)
     keyNames.set(id, set)
   }
-  for (const fk of fks) {
+  for (const fk of diagram.foreignKeys) {
     const source = nodeIdOf(diagram.schema, fk.fromTable)
     const target = nodeIdOf(fk.toSchema, fk.toTable)
     linked.add(source)
@@ -184,7 +181,7 @@ export function layoutSchemaDiagram(diagram: SchemaDiagram, options: { showAllCo
     set.add(b)
     neighbors.set(a, set)
   }
-  for (const fk of fks) {
+  for (const fk of diagram.foreignKeys) {
     const source = nodeIdOf(diagram.schema, fk.fromTable)
     const target = nodeIdOf(fk.toSchema, fk.toTable)
     if (source === target) continue

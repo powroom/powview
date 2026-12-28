@@ -1,10 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  createSavedQueryFn,
-  deleteSavedQueryFn,
-  listSavedQueriesFn,
-  updateSavedQueryFn,
-} from '@/api/saved-queries.functions'
+import { createSavedQuery, deleteSavedQuery, listSavedQueries, updateSavedQuery } from '@/api/saved-queries'
 
 /** Every saved-queries key starts with this, so one invalidation refreshes all connections. */
 const ROOT = 'saved-queries' as const
@@ -12,7 +7,7 @@ const ROOT = 'saved-queries' as const
 export const savedQueriesQuery = (connectionId: string) =>
   queryOptions({
     queryKey: [ROOT, connectionId] as const,
-    queryFn: () => listSavedQueriesFn({ data: { connectionId } }),
+    queryFn: () => listSavedQueries({ connectionId }),
     staleTime: 30_000,
   })
 
@@ -25,7 +20,7 @@ export function useCreateSavedQuery() {
   const invalidate = useInvalidateSaved()
   return useMutation({
     mutationFn: (input: { name: string; sql: string; connectionId: string | null; database: string | null }) =>
-      createSavedQueryFn({ data: input }),
+      createSavedQuery(input),
     onSuccess: () => invalidate(),
   })
 }
@@ -36,7 +31,7 @@ export function useUpdateSavedQuery() {
     mutationFn: (input: {
       id: string
       patch: { name?: string; sql?: string; connectionId?: string | null; database?: string | null }
-    }) => updateSavedQueryFn({ data: input }),
+    }) => updateSavedQuery(input),
     onSuccess: () => invalidate(),
   })
 }
@@ -44,7 +39,7 @@ export function useUpdateSavedQuery() {
 export function useDeleteSavedQuery() {
   const invalidate = useInvalidateSaved()
   return useMutation({
-    mutationFn: (id: string) => deleteSavedQueryFn({ data: { id } }),
+    mutationFn: (id: string) => deleteSavedQuery(id),
     onSuccess: () => invalidate(),
   })
 }

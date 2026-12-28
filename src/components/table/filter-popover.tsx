@@ -18,6 +18,7 @@ import {
 import { BooleanField, TemporalField, isTemporal } from '@/components/grid/value-editors'
 import type { Filter, FilterOperator, ValueKind } from '@/lib/types'
 import { checkText } from '@/lib/validate'
+import { randomId } from '@/lib/utils'
 
 type OperatorGroup = 'Compare' | 'Text' | 'List' | 'Empty'
 
@@ -66,7 +67,7 @@ const opInfo = (op: FilterOperator) => OPERATORS.find((o) => o.value === op)!
 /** A condition in the draft. `rowId` is only for React keys and is never sent to the server. */
 type DraftFilter = Filter & { rowId: string }
 
-const withRowIds = (list: Filter[]): DraftFilter[] => list.map((f) => ({ ...f, rowId: crypto.randomUUID() }))
+const withRowIds = (list: Filter[]): DraftFilter[] => list.map((f) => ({ ...f, rowId: randomId() }))
 
 function defaultOp(kind: ValueKind | undefined): FilterOperator {
   return kind === 'text' || kind === 'json' ? 'contains' : 'eq'
@@ -116,9 +117,7 @@ export function FilterPopover({
     setWasOpen(open)
     if (open) {
       const start = columns.find((c) => c.name === startColumn?.name) ?? columns[0]
-      const fresh = start
-        ? [{ rowId: crypto.randomUUID(), column: start.name, op: defaultOp(start.kind), value: '' }]
-        : []
+      const fresh = start ? [{ rowId: randomId(), column: start.name, op: defaultOp(start.kind), value: '' }] : []
       setDraft(
         filters.length
           ? startColumn?.add && start && !filters.some((f) => f.column === start.name)
@@ -314,7 +313,7 @@ export function FilterPopover({
                 setDraft((d) => [
                   ...d,
                   {
-                    rowId: crypto.randomUUID(),
+                    rowId: randomId(),
                     column: columns[0]?.name ?? '',
                     op: defaultOp(columns[0]?.kind),
                     value: '',

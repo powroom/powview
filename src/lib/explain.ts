@@ -1,7 +1,9 @@
 // Turns the JSON plan from EXPLAIN (FORMAT JSON) into a flat list of steps the Plan view can show.
 // Pure code, no database access, so it can be tested without a server.
 
+import { formatShortNumber } from './format'
 import { firstKeyword, qualifiedName, quoteIdent } from './sql'
+import { isRecord } from './utils'
 
 export interface PlanNode {
   /** depth-first order, the root is 0 */
@@ -32,9 +34,9 @@ export interface PlanNode {
   raw: Record<string, unknown>
 }
 
-export type PlanWarningKind = 'full-scan' | 'estimate' | 'disk-sort' | 'hash-batches'
+type PlanWarningKind = 'full-scan' | 'estimate' | 'disk-sort' | 'hash-batches'
 
-export interface PlanWarning {
+interface PlanWarning {
   kind: PlanWarningKind
   text: string
 }
@@ -55,22 +57,8 @@ const SLOWEST_SHARE = 0.2
 
 type Json = Record<string, unknown>
 
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-/** Formats a count or cost for people: 1234567 -> "1.2M", 12345 -> "12.3K", 999 -> "999", 1.5 -> "1.5". */
-export function formatPlanNumber(n: number): string {
-  if (!Number.isFinite(n)) return String(n)
-  const sign = n < 0 ? '-' : ''
-  const abs = Math.abs(n)
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1).replace(/\.0$/, '')}K`
-  return `${sign}${Number(abs.toFixed(2))}`
 }
 
 /** A node as read from the JSON, with the numbers the report needs. */
@@ -199,7 +187,7 @@ function warningsFor(m: Measured): PlanWarning[] {
     if (removed >= 10_000 && removed > 10 * actualRows) {
       warnings.push({
         kind: 'full-scan',
-        text: `Read the whole table and threw away ${formatPlanNumber(removed)} rows. An index on the filtered columns may help.`,
+        text: `Read the whole table and threw away ${formatShortNumber(removed)} rows. An index on the filtered columns may help.`,
       })
     }
   }
@@ -211,7 +199,7 @@ function warningsFor(m: Measured): PlanWarning[] {
     if (high >= 100 && high / Math.max(low, 1) >= 10) {
       warnings.push({
         kind: 'estimate',
-        text: `Postgres expected ${formatPlanNumber(estRows)} ${estRows === 1 ? 'row' : 'rows'} but got ${formatPlanNumber(actualRows)}. Running ANALYZE on the table updates its statistics.`,
+        text: `Postgres expected ${formatShortNumber(estRows)} ${estRows === 1 ? 'row' : 'rows'} but got ${formatShortNumber(actualRows)}. Running ANALYZE on the table updates its statistics.`,
       })
     }
   }
@@ -220,7 +208,7 @@ function warningsFor(m: Measured): PlanWarning[] {
   if (node['Sort Space Type'] === 'Disk' && sortUsed !== null) {
     warnings.push({
       kind: 'disk-sort',
-      text: `The sort did not fit in memory and used ${formatPlanNumber(sortUsed)} kB of disk. A higher work_mem may help.`,
+      text: `The sort did not fit in memory and used ${formatShortNumber(sortUsed)} kB of disk. A higher work_mem may help.`,
     })
   }
 
@@ -228,7 +216,7 @@ function warningsFor(m: Measured): PlanWarning[] {
   if (batches !== null && batches > 1) {
     warnings.push({
       kind: 'hash-batches',
-      text: `The hash table did not fit in memory and was split into ${formatPlanNumber(batches)} batches.`,
+      text: `The hash table did not fit in memory and was split into ${formatShortNumber(batches)} batches.`,
     })
   }
 

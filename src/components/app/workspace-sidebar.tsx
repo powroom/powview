@@ -32,8 +32,8 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Fragment, lazy, Suspense, useRef, useState } from 'react'
-import { disconnectConnectionFn } from '@/api/connections.functions'
-import { executeSqlFn } from '@/api/explorer.functions'
+import { disconnectConnection } from '@/api/connections'
+import { executeSql } from '@/api/explorer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -106,7 +106,7 @@ import { displayQualified, qualifiedName } from '@/lib/sql'
 import { classifySql } from '@/lib/sql-safety'
 import { useAppStore } from '@/lib/store'
 import type { ConnectionInfo, FunctionInfo, RelationInfo, RelationKind, TypeInfo } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, randomId } from '@/lib/utils'
 import { ConnectionAvatar } from './brand'
 import { relationIcons } from './relation-icons'
 import { ConfirmDialog } from './confirm-dialog'
@@ -156,7 +156,7 @@ export function WorkspaceSidebar({
   const disconnect = async () => {
     try {
       await navigate({ to: '/' })
-      await disconnectConnectionFn({ data: { id: connectionId } })
+      await disconnectConnection(connectionId)
       void queryClient.invalidateQueries({ queryKey: keys.connected() })
       toastManager.add({
         type: 'success',
@@ -778,7 +778,6 @@ export function WorkspaceSidebar({
         database={database}
         onClose={() => setRelationAction(null)}
         relation={relationAction?.kind === 'rename' ? relationAction.relation : null}
-        siblings={(objects.data?.relations ?? []).map((r) => r.name)}
       />
       <CreateObjectDialog
         onOpenChange={setCreateOpen}
@@ -1120,13 +1119,11 @@ function RenameRelationDialog({
   connectionId,
   database,
   relation,
-  siblings,
   onClose,
 }: {
   connectionId: string
   database: string
   relation: RelationInfo | null
-  siblings: string[]
   onClose: () => void
 }) {
   const navigate = useNavigate()
@@ -1147,7 +1144,6 @@ function RenameRelationDialog({
         }
       }}
       open={relation !== null}
-      takenNames={siblings}
       target={{ connectionId, database, schema: shown.schema }}
     />
   )
@@ -1193,9 +1189,7 @@ function RelationActionDialog({
   const mutation = useMutation({
     mutationFn: async (a: RelationAction) => {
       const sql = relationActionSql(a)
-      const res = await executeSqlFn({
-        data: { connectionId, database, sql, maxRows: 1, executionId: crypto.randomUUID() },
-      })
+      const res = await executeSql({ connectionId, database, sql, maxRows: 1, executionId: randomId() })
       if (res.error) throw new Error(res.error.message)
       return a
     },

@@ -2,8 +2,8 @@
 #
 # Put a closing keyword in the release notes for each issue, for example:
 #   Closes #3
-# The publish image workflow creates the release with generated notes. When the written notes are
-# saved, this workflow runs and comments on every issue as github-actions[bot], then closes it.
+# The release workflow creates the release with generated notes. When the written notes are saved, this
+# workflow runs and comments on every issue as github-actions[bot], then closes it.
 # The hidden marker in the comment keeps a later edit from posting the same comment twice.
 
 name: Close released issues
@@ -33,7 +33,7 @@ jobs:
   close:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v9
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const owner = context.repo.owner

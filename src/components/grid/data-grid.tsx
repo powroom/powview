@@ -38,19 +38,20 @@ import {
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { Popover, PopoverPopup } from '@/components/ui/popover'
-import { anchoredToastManager } from '@/components/ui/toast'
+import { anchoredToastManager, toastManager } from '@/components/ui/toast'
 import { copyWithAnchoredToast } from '@/components/app/copy-feedback'
 import { isMac, shortcut } from '@/hooks/use-hotkey'
-import { rowToObject, toTsv } from '@/lib/export'
+import { parseBoolean } from '@/lib/boolean-text'
+import { rowToJson, toTsv } from '@/lib/export'
 import { cellToText, countLabel } from '@/lib/format'
-import type { Cell, Sort } from '@/lib/types'
+import type { Sort } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { isZoned, toLocalTimestamptz } from '@/lib/time'
 import { validateValue } from '@/lib/validate'
 import { CellContent } from './cell-content'
 import { ForeignKeyField, TemporalPicker, columnSpec, isTemporal, textToValue } from './value-editors'
 import type { GridCallbacks, GridColumn, GridRow, GridValue } from './types'
-import { isDefaultMarker } from './types'
+import { isDefaultMarker, toCell } from './types'
 import { ValueDialog } from './value-dialog'
 import type { ValueDialogState } from './value-dialog'
 
@@ -59,8 +60,11 @@ const HEADER_H = 34
 const OPEN_W = 28
 // 18px checkbox, 7px outside it on touch: a 32px target inside the 52px row-number gutter
 const TOUCH_HIT = "pointer-coarse:after:absolute pointer-coarse:after:inset-[-7px] pointer-coarse:after:content-['']"
+/** The narrowest a column can be made by hand. */
 const MIN_W = 88
-const MAX_INITIAL_W = 420
+/** The limits of a width that is worked out from the values: when a table opens, and by auto-fit. */
+const MIN_FIT_W = 104
+const MAX_FIT_W = 420
 const TIP_DELAY = 400
 
 // ---------------------------------------------------------------------------
@@ -68,43 +72,66 @@ const TIP_DELAY = 400
 // ---------------------------------------------------------------------------
 
 let measureCtx: CanvasRenderingContext2D | null = null
+
+function createMeasureContext(): CanvasRenderingContext2D {
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (!ctx) throw new Error('The browser has no 2D canvas, so column widths cannot be measured.')
+  return ctx
+}
+
+/** The width of a text in a font, as the browser draws it. */
 function measure(text: string, font: string): number {
-  if (typeof document === 'undefined') return text.length * 7.5
-  measureCtx ??= document.createElement('canvas').getContext('2d')
-  if (!measureCtx) return text.length * 7.5
-  measureCtx.font = font
-  return measureCtx.measureText(text).width
+  const ctx = (measureCtx ??= createMeasureContext())
+  ctx.font = font
+  return ctx.measureText(text).width
 }
 const VALUE_FONT = '12.5px "Geist Mono Variable", ui-monospace, monospace'
 const HEADER_FONT = '500 12.5px "Inter Variable", ui-sans-serif, system-ui, sans-serif'
 const TYPE_FONT = '10.5px "Geist Mono Variable", ui-monospace, monospace'
+/** Only the first characters of a long value are measured: the rest is rarely the widest part. */
+const MEASURED_CHARS = 80
+/** Space in the header besides the names: padding (20), gaps (12), sort slot with its gap (18) and slack (4). */
+const HEADER_CHROME_W = 54
+/** Space for the optional key icon in the header. */
+const KEY_ICON_W = 18
+/** Space added to the widest value: the cell padding. */
+const CELL_PADDING_W = 26
+/** Space for the referenced row's label that a foreign key cell also shows. */
+const FOREIGN_LABEL_W = 110
+/** A boolean cell is a dot with a gap of 6 px each, then the word, which is measured in the value font. */
+const BOOLEAN_MARK_W = 12
+/** A NULL or DEFAULT cell shows a small word in another font, so its width is an estimate. */
+const PLACEHOLDER_W = 36
+/** A boolean column is never narrower than this, whatever its header and values measure. */
+const BOOLEAN_MIN_W = 84
+/** The widest text of "false", which is wider than "true". */
+const WIDEST_BOOLEAN = 'false'
 
 function estimateWidth(column: GridColumn, rows: GridRow[], index: number): number {
-  // padding (20) + gaps (12) + sort slot with its gap (18) + slack (4) + optional key icon (18)
   const header =
     measure(column.name, HEADER_FONT) +
     measure(column.typeName, TYPE_FONT) +
-    (column.isPrimaryKey || column.foreignKey ? 18 : 0) +
-    54
+    (column.isPrimaryKey || column.foreignKey ? KEY_ICON_W : 0) +
+    HEADER_CHROME_W
   const samples: number[] = []
   const n = Math.min(rows.length, 60)
   for (let i = 0; i < n; i++) {
     const v = rows[i]!.values[index]
-    if (typeof v === 'string') samples.push(measure(v.length > 80 ? v.slice(0, 80) : v, VALUE_FONT))
-    else if (typeof v === 'boolean') samples.push(52)
-    else samples.push(36)
+    if (typeof v === 'string')
+      samples.push(measure(v.length > MEASURED_CHARS ? v.slice(0, MEASURED_CHARS) : v, VALUE_FONT))
+    else if (typeof v === 'boolean') samples.push(BOOLEAN_MARK_W + measure(WIDEST_BOOLEAN, VALUE_FONT))
+    else samples.push(PLACEHOLDER_W)
   }
   samples.sort((a, b) => a - b)
   // small samples: fit the widest value; larger ones: ignore outliers
   const pick = samples.length <= 30 ? samples.length - 1 : Math.floor(samples.length * 0.9)
-  const p90 = samples.length ? samples[pick]! + 26 : 80
-  // a foreign key also shows the referenced row's label
-  let width = Math.max(header, p90 + (column.foreignKey ? 110 : 0))
-  if (column.kind === 'boolean') width = Math.max(width, 84)
-  return Math.round(Math.min(Math.max(width, MIN_W + 16), MAX_INITIAL_W))
+  const p90 = samples.length ? samples[pick]! + CELL_PADDING_W : 80
+  let width = Math.max(header, p90 + (column.foreignKey ? FOREIGN_LABEL_W : 0))
+  if (column.kind === 'boolean') width = Math.max(width, BOOLEAN_MIN_W)
+  return Math.round(Math.min(Math.max(width, MIN_FIT_W), MAX_FIT_W))
 }
 
-const widthMemory = new Map<string, Record<string, number>>()
+const widthMemory = new Map<string, Map<string, number>>()
 
 // ---------------------------------------------------------------------------
 
@@ -215,7 +242,7 @@ export function DataGrid({
   if (widthKey !== prevWidthKey) {
     setPrevWidthKey(widthKey)
     const remembered = storageKey ? widthMemory.get(storageKey) : undefined
-    setWidths(columns.map((c, i) => remembered?.[c.name] ?? estimateWidth(c, rows, i)))
+    setWidths(columns.map((c, i) => remembered?.get(c.name) ?? estimateWidth(c, rows, i)))
     setActive(null)
     setEditing(null)
   }
@@ -243,9 +270,9 @@ export function DataGrid({
       const next = [...prev]
       next[index] = Math.max(MIN_W, Math.round(width))
       if (storageKey) {
-        const mem = { ...widthMemory.get(storageKey) }
-        mem[columns[index]!.name] = next[index]!
-        widthMemory.set(storageKey, mem)
+        const remembered = new Map(widthMemory.get(storageKey))
+        remembered.set(columns[index]!.name, next[index]!)
+        widthMemory.set(storageKey, remembered)
       }
       return next
     })
@@ -394,14 +421,13 @@ export function DataGrid({
     scrollRef.current?.querySelector(`[data-row="${pos.row}"][data-col="${pos.col}"]`) ?? scrollRef.current
 
   const copyValue = (pos: Pos) => {
-    const v = rows[pos.row]?.values[pos.col]
-    const text = v === undefined || isDefaultMarker(v) ? '' : cellToText(v)
+    const text = cellToText(toCell(rows[pos.row]?.values[pos.col]))
     void copyWithAnchoredToast(text, cellElement(pos), 'Copied')
   }
 
   const copySelectedRows = () => {
     const picked = rows.filter((r) => selectedRows?.has(r.id))
-    const data = picked.map((r) => r.values.map((v) => (v === undefined || isDefaultMarker(v) ? null : v)) as Cell[])
+    const data = picked.map((r) => r.values.map(toCell))
     void copyWithAnchoredToast(
       toTsv(columns, data),
       scrollRef.current,
@@ -549,10 +575,13 @@ export function DataGrid({
         // ("?" opens the shortcut list instead of starting an edit)
         if (e.key.length === 1 && e.key !== '?' && !mod && !e.altKey && canEditCell(active.row, active.col)) {
           const kind = columns[active.col]!.kind
-          if (kind === 'boolean' && /^[tfyn10]$/i.test(e.key)) {
-            e.preventDefault()
-            commit(active, /^[ty1]$/i.test(e.key))
-          } else if (kind !== 'boolean' && kind !== 'enum') {
+          if (kind === 'boolean') {
+            const value = parseBoolean(e.key)
+            if (value !== null) {
+              e.preventDefault()
+              commit(active, value)
+            }
+          } else if (kind !== 'enum') {
             e.preventDefault()
             startEdit(active, e.key)
           }
@@ -588,10 +617,7 @@ export function DataGrid({
           return
         }
         const column = columns[col]!
-        const value: GridValue =
-          column.kind === 'boolean' && /^(true|false|t|f)$/i.test(cell)
-            ? /^t/i.test(cell)
-            : textToValue(cell, column, rows[row]!.status === 'new')
+        const value = textToValue(cell, column, rows[row]!.status === 'new')
         changes.push({ rowId: rows[row]!.id, col, value })
       })
     })
@@ -803,7 +829,7 @@ export function DataGrid({
                   column={column}
                   index={i}
                   key={`${column.name}-${i}`}
-                  onAutoFit={() => setWidth(i, Math.max(estimateWidth(column, rows, i), 100))}
+                  onAutoFit={() => setWidth(i, estimateWidth(column, rows, i))}
                   onResize={(w) => setWidth(i, w)}
                   onSort={onSortChange ? (additive) => toggleSort(column.name, additive) : undefined}
                   onSortDirection={
@@ -859,15 +885,8 @@ export function DataGrid({
               </ContextMenuItem>
               <ContextMenuItem
                 onClick={() => {
-                  const obj = rowToObject(
-                    columns,
-                    menuCell.row.values.map((v) => (v === undefined || isDefaultMarker(v) ? null : v)),
-                  )
-                  void copyWithAnchoredToast(
-                    JSON.stringify(obj, null, 2),
-                    cellElement(menuCell.pos),
-                    'Row copied as JSON',
-                  )
+                  const json = rowToJson(columns, menuCell.row.values.map(toCell))
+                  void copyWithAnchoredToast(json, cellElement(menuCell.pos), 'Row copied as JSON')
                 }}
               >
                 <CopyIcon aria-hidden="true" />
@@ -1027,10 +1046,18 @@ export function DataGrid({
           requestAnimationFrame(() => scrollRef.current?.focus())
         }}
         onSave={(value) => {
-          if (valueDialog) {
-            const rowIndex = rows.findIndex((r) => r.id === valueDialog.rowId)
-            if (rowIndex >= 0) commit({ row: rowIndex, col: valueDialog.col }, value)
+          if (!valueDialog) return
+          const rowIndex = rows.findIndex((r) => r.id === valueDialog.rowId)
+          // the row has left the page: the dialog stays open with the value, so nothing is lost silently
+          if (rowIndex < 0) {
+            toastManager.add({
+              type: 'error',
+              title: 'The row is no longer shown',
+              description: 'The value was not saved. Show the row again to save it.',
+            })
+            return
           }
+          commit({ row: rowIndex, col: valueDialog.col }, value)
           setValueDialog(null)
           requestAnimationFrame(() => scrollRef.current?.focus())
         }}
@@ -1100,12 +1127,14 @@ function HeaderCell({
     const up = () => {
       target.removeEventListener('pointermove', move)
       target.removeEventListener('pointerup', up)
+      target.removeEventListener('pointercancel', up)
       document.body.style.cursor = ''
       endDrag.current = null
     }
     document.body.style.cursor = 'col-resize'
     target.addEventListener('pointermove', move)
     target.addEventListener('pointerup', up)
+    target.addEventListener('pointercancel', up)
     endDrag.current = up
   }
 

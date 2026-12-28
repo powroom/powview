@@ -1,29 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  formatJobFormat,
-  isActiveJob,
-  isJobId,
-  isTerminalJob,
-  jobDurationMs,
-  jobTitle,
-  JOB_STATUSES,
-  type Job,
-} from './jobs'
-
-describe('isJobId', () => {
-  test('accepts the UUID the server makes', () => {
-    expect(isJobId('11111111-1111-4111-8111-111111111111')).toBe(true)
-    expect(isJobId(crypto.randomUUID())).toBe(true)
-  })
-
-  test('refuses anything else, so a path can never escape the jobs folder', () => {
-    expect(isJobId('')).toBe(false)
-    expect(isJobId('..')).toBe(false)
-    expect(isJobId('../../etc/passwd')).toBe(false)
-    expect(isJobId('11111111-1111-4111-8111-11111111111Z')).toBe(false)
-    expect(isJobId('11111111111141118111111111111111')).toBe(false)
-  })
-})
+import { isActiveJob, isTerminalJob, jobDurationMs, JOB_STATUSES, type Job } from './jobs'
 
 describe('status helpers', () => {
   test('uploading, queued and running are active; the rest are terminal', () => {
@@ -31,20 +7,6 @@ describe('status helpers', () => {
       expect(isActiveJob(status)).toBe(status === 'uploading' || status === 'queued' || status === 'running')
       expect(isTerminalJob(status)).toBe(!isActiveJob(status))
     }
-  })
-})
-
-describe('labels', () => {
-  test('the job title names the kind and the database', () => {
-    expect(jobTitle({ kind: 'export', database: 'shop' })).toBe('Backup shop')
-    expect(jobTitle({ kind: 'restore', database: 'shop' })).toBe('Restore shop')
-  })
-
-  test('the format names are the same words the dialogs use', () => {
-    expect(formatJobFormat('sql')).toBe('SQL')
-    expect(formatJobFormat('sql-gz')).toBe('Compressed SQL')
-    expect(formatJobFormat('custom')).toBe('pg_dump custom')
-    expect(formatJobFormat('other')).toBe('other')
   })
 })
 

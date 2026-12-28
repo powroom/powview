@@ -37,7 +37,7 @@ body:
       label: How do you run pow/view?
       options:
         - Docker image
-        - npx / bunx
+        - npm package (npx, bunx, pnpm dlx, yarn dlx)
         - From source
     validations:
       required: true

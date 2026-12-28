@@ -4,6 +4,7 @@
  * sent to PostgreSQL. They are deliberately a bit lenient: when PostgreSQL could
  * accept an input we cannot fully judge here, it passes and the server decides.
  */
+import { parseBoolean } from './boolean-text'
 import { parsePgArray } from './pg-array'
 import type { ValueKind } from './types'
 
@@ -172,7 +173,7 @@ export function checkText(text: string, spec: ValueSpec): string | null {
     case 'number':
       return checkNumber(t, spec.typeName, spec.fullType)
     case 'boolean':
-      return /^(t|f|true|false|y|n|yes|no|on|off|1|0)$/i.test(t) ? null : 'Must be true or false'
+      return parseBoolean(text) === null ? 'Must be true or false' : null
     case 'json':
       try {
         JSON.parse(text)
@@ -213,7 +214,9 @@ export function checkText(text: string, spec: ValueSpec): string | null {
     }
     default: {
       const max = maxLength(spec.fullType)
-      if (max !== null && text.length > max) return `Too long: ${text.length} characters, the limit is ${max}`
+      // PostgreSQL counts characters, and an emoji is one of them: `text.length` counts it as two
+      const length = Array.from(text).length
+      if (max !== null && length > max) return `Too long: ${length} characters, the limit is ${max}`
       return null
     }
   }

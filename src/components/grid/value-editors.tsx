@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { parseBoolean } from '@/lib/boolean-text'
+import { localOffsetForDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import {
@@ -68,9 +70,11 @@ const TEXTUAL: ReadonlySet<ValueKind> = new Set(['text', 'other', 'binary'])
 
 /**
  * Text typed into an editor → the staged value. Clearing a field of a new row
- * goes back to its default; clearing a non-text field means NULL.
+ * goes back to its default; clearing a non-text field means NULL. Text in a boolean
+ * column is staged as the boolean it names; other text stays text, so the validator reports it.
  */
 export function textToValue(text: string, column: GridColumn, isNew = false): GridValue {
+  if (text !== '' && column.kind === 'boolean') return parseBoolean(text) ?? text
   if (text !== '') return text
   if (isNew && (column.hasDefault || column.readOnly)) return { default: true }
   return TEXTUAL.has(column.kind) ? '' : null
@@ -100,43 +104,87 @@ function parseTemporal(text: string): Temporal | null {
   return { date: m[1] ?? '', time, frac: m[3] ?? '', offset: m[4] ?? '' }
 }
 
-function localOffset(d = new Date()): string {
-  const minutes = -d.getTimezoneOffset()
-  const sign = minutes < 0 ? '-' : '+'
-  const h = pad(Math.floor(Math.abs(minutes) / 60))
-  const m = Math.abs(minutes) % 60
-  return `${sign}${h}${m ? `:${pad(m)}` : ''}`
-}
-
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 const withZone = (typeName: string) => typeName === 'timestamptz' || typeName === 'timetz'
 
+/** "+07" as "+07:00" and "Z" as "+00:00", the shape the Date parser reads. */
+function offsetAsHhmm(offset: string): string {
+  if (offset.toUpperCase() === 'Z') return '+00:00'
+  return offset.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2').replace(/^([+-]\d{2})$/, '$1:00')
+}
+
+/** The browser zone's offset at a wall-clock date and time, written as "+07" or "+05:30". */
+function localOffsetAt(date: string, time: string): string {
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+  const [hour = 0, minute = 0, second = 0] = time.split(':').map(Number)
+  // setFullYear, not the Date constructor: the constructor reads the years 0 to 99 as 1900 to 1999
+  const when = new Date(0)
+  when.setFullYear(year, month - 1, day)
+  when.setHours(hour, minute, second, 0)
+  return localOffsetForDate(when)
+}
+
 function formatTemporal(kind: ValueKind, typeName: string, t: Temporal): string {
   if (kind === 'date') return t.date
-  const offset = withZone(typeName) ? t.offset || localOffset() : ''
-  const time = `${t.time || '00:00:00'}${t.frac}${offset}`
-  return kind === 'time' ? time : `${t.date || localDate(new Date())} ${time}`
+  const date = t.date || localDate(new Date())
+  const time = t.time || '00:00:00'
+  // an offset that is not given is the browser zone's at the date and time that are picked
+  const offset = withZone(typeName) ? t.offset || localOffsetAt(date, time) : ''
+  const text = `${time}${t.frac}${offset}`
+  return kind === 'time' ? text : `${date} ${text}`
+}
+
+/**
+ * The text that the picker writes for a pick. `change` replaces the date, the time or the
+ * fraction of `value`. An offset of another zone stays with the value. Otherwise the offset
+ * is the browser zone's at the date and time that are written, so a date in summer time
+ * gets the summer offset.
+ */
+export function pickTemporal(
+  kind: ValueKind,
+  typeName: string,
+  value: string,
+  change: { date?: string; time?: string; frac?: string },
+): string {
+  const t = parseTemporal(value) ?? { date: '', time: '', frac: '', offset: '' }
+  return formatTemporal(kind, typeName, { ...t, ...change, offset: hasForeignOffset(t) ? t.offset : '' })
 }
 
 /** "Now" in the shape of the column type (time zones: your own offset). */
 function nowText(kind: ValueKind, typeName: string): string {
   const d = new Date()
-  return formatTemporal(kind, typeName, { date: localDate(d), time: localTime(d), frac: '', offset: localOffset(d) })
+  return formatTemporal(kind, typeName, {
+    date: localDate(d),
+    time: localTime(d),
+    frac: '',
+    offset: localOffsetForDate(d),
+  })
+}
+
+/** The moment a parsed text names, with the offset it has (today's date when the text has none). */
+function momentOf(t: Temporal): Date {
+  const date = t.date || localDate(new Date())
+  return new Date(`${date}T${t.time || '00:00:00'}${t.frac.slice(0, 4)}${offsetAsHhmm(t.offset)}`)
+}
+
+/**
+ * Whether the offset of a text is not the browser zone's offset at the moment that the text names.
+ * Such an offset belongs to another zone (for example the session zone of the server) and is kept.
+ */
+function hasForeignOffset(t: Temporal): boolean {
+  if (!t.offset) return false
+  const moment = momentOf(t)
+  if (Number.isNaN(moment.getTime())) return false
+  return offsetAsHhmm(t.offset) !== offsetAsHhmm(localOffsetForDate(moment))
 }
 
 /** For values with a time zone: the same moment in the browser's time zone, when that differs. */
 export function localTimeHint(text: string, kind: ValueKind, typeName: string): string | null {
   if (kind !== 'timestamp' || !withZone(typeName)) return null
   const t = parseTemporal(text)
-  if (!t?.date || !t.time || !t.offset) return null
-  const offset =
-    t.offset.toUpperCase() === 'Z'
-      ? '+00:00'
-      : t.offset.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2').replace(/^([+-]\d{2})$/, '$1:00')
-  const d = new Date(`${t.date}T${t.time}${t.frac.slice(0, 4)}${offset}`)
-  if (Number.isNaN(d.getTime())) return null
-  if (offset === localOffset(d).replace(/^([+-]\d{2})$/, '$1:00')) return null
+  if (!t?.date || !t.time || !hasForeignOffset(t)) return null
+  const d = momentOf(t)
   // (dateStyle/timeStyle cannot be combined with timeZoneName, so the zone is added separately)
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', hour12: false }).format(d)
   const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
@@ -298,9 +346,15 @@ export function TemporalPicker({
   const parsed = parseTemporal(value)
   const t: Temporal = parsed ?? { date: '', time: '', frac: '', offset: '' }
   const selected = t.date ? new Date(`${t.date}T00:00:00`) : undefined
-  // read once per mount: the picker's year range does not need to follow the clock while it is open
-  const [thisYear] = useState(() => new Date().getFullYear())
-  const zone = withZone(typeName) ? t.offset || localOffset() : null
+  // read once per mount: the picker's year range and "today" do not need to follow the clock while it is open
+  const [today] = useState(() => new Date())
+  const thisYear = today.getFullYear()
+  // the offset the value has: another zone's offset as it is, else the browser zone's at its date and time
+  const zone = withZone(typeName)
+    ? hasForeignOffset(t)
+      ? t.offset
+      : localOffsetAt(t.date || localDate(today), t.time || '00:00:00')
+    : null
   // the shown month follows what is typed in the field (and the picks)
   const [month, setMonth] = useState<Date>(() => selected ?? new Date())
   const selectedKey = t.date
@@ -324,7 +378,7 @@ export function TemporalPicker({
           mode="single"
           month={month}
           onMonthChange={setMonth}
-          onSelect={(d) => d && onPick(formatTemporal(kind, typeName, { ...t, date: localDate(d) }))}
+          onSelect={(d) => d && onPick(pickTemporal(kind, typeName, value, { date: localDate(d) }))}
           selected={selected}
           startMonth={new Date(1900, 0)}
         />
@@ -335,7 +389,7 @@ export function TemporalPicker({
           <FieldLabel className="whitespace-nowrap">Time</FieldLabel>
           <div className="min-w-0 flex-1">
             <ClockField
-              onChange={(time) => onPick(formatTemporal(kind, typeName, { ...t, time, frac: '' }))}
+              onChange={(time) => onPick(pickTemporal(kind, typeName, value, { time, frac: '' }))}
               value={t.time}
             />
           </div>
@@ -356,9 +410,7 @@ export function TemporalPicker({
           {kind === 'timestamp' && (
             <Button
               onClick={() =>
-                onPick(
-                  formatTemporal(kind, typeName, { ...t, date: localDate(new Date()), time: '00:00:00', frac: '' }),
-                )
+                onPick(pickTemporal(kind, typeName, value, { date: localDate(new Date()), time: '00:00:00', frac: '' }))
               }
               size="xs"
               type="button"
@@ -868,7 +920,9 @@ export function ForeignKeyField({
             ? ` · ${fk.column}, ${q.data.labelColumn}${q.data.detailColumn ? `, ${q.data.detailColumn}` : ''}`
             : ` · ${fk.column}`}
         </div>
-        <AutocompleteEmpty>{q.isFetching ? 'Searching…' : 'No matching rows'}</AutocompleteEmpty>
+        <AutocompleteEmpty>
+          {q.error ? q.error.message : q.isFetching ? 'Searching…' : 'No matching rows'}
+        </AutocompleteEmpty>
         <AutocompleteList>
           {(o: ReferenceOption) => (
             <AutocompleteItem className="gap-3" key={o.value} value={o}>

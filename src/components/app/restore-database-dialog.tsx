@@ -19,14 +19,9 @@ import { Input } from '@/components/ui/input'
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
 import { toastManager } from '@/components/ui/toast'
-import {
-  RESTORE_FORMAT_LABELS,
-  RESTORE_SNIFF_BYTES,
-  detectRestoreFormat,
-  restoreUrl,
-  type RestoreFormat,
-  type RestoreRequest,
-} from '@/lib/db-restore'
+import { apiUpload } from '@/api/client'
+import { DUMP_FORMAT_LABELS, type DumpFormat } from '@/lib/db-export'
+import { RESTORE_SNIFF_BYTES, detectRestoreFormat, restoreUrl, type RestoreRequest } from '@/lib/db-restore'
 import { formatBytes } from '@/lib/format'
 import type { JobSummary } from '@/lib/jobs'
 import { useRestoreDatabaseDialog } from '@/lib/restore-database-dialog'
@@ -34,56 +29,6 @@ import { cn } from '@/lib/utils'
 
 /** Names the picker and the drop zone take. The format itself is read from the file's first bytes. */
 const ACCEPTED_NAME = /\.(sql|gz|dump|backup)$/i
-
-type RestoreReply = { job?: JobSummary; error?: { message?: string } }
-
-/**
- * Sends the file as the raw body and reports the upload progress. XMLHttpRequest, because fetch
- * cannot report how much of a request body has been sent. The server answers with the job once
- * the file is on disk; from then on the restore runs without this request.
- */
-function sendRestore(
-  url: string,
-  file: File,
-  onProgress: (percent: number) => void,
-  signal: AbortSignal,
-): Promise<{ job: JobSummary }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', url)
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(Math.floor((e.loaded / e.total) * 100))
-    }
-    xhr.upload.onload = () => onProgress(100)
-    const abort = () => xhr.abort()
-    signal.addEventListener('abort', abort, { once: true })
-    const finish = () => signal.removeEventListener('abort', abort)
-    xhr.onload = () => {
-      finish()
-      let body: RestoreReply | null = null
-      try {
-        body = JSON.parse(xhr.responseText) as RestoreReply
-      } catch {
-        body = null
-      }
-      if ((xhr.status === 200 || xhr.status === 202) && body?.job) {
-        resolve({ job: body.job })
-        return
-      }
-      reject(new Error(body?.error?.message ?? `Restore failed (${xhr.status}).`))
-    }
-    xhr.onerror = () => {
-      finish()
-      reject(new Error('Could not reach pow/view.'))
-    }
-    xhr.onabort = () => {
-      finish()
-      reject(new Error('The upload was cancelled.'))
-    }
-    xhr.send(file)
-  })
-}
 
 export function RestoreDatabaseDialog({
   connectionId,
@@ -151,7 +96,7 @@ function RestoreForm({
   const queryClient = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
   // the sniffed format is kept with the file it belongs to, so a stale result never applies to a new file
-  const [detected, setDetected] = useState<{ file: File; format: RestoreFormat } | null>(null)
+  const [detected, setDetected] = useState<{ file: File; format: DumpFormat } | null>(null)
   const format = detected && detected.file === file ? detected.format : null
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -164,7 +109,7 @@ function RestoreForm({
   const restore = useMutation({
     mutationFn: async ({ file: body, req, signal }: { file: File; req: RestoreRequest; signal: AbortSignal }) => {
       setPercent(0)
-      return sendRestore(restoreUrl(req), body, setPercent, signal)
+      return apiUpload<{ job: JobSummary }>(restoreUrl(req), body, { onProgress: setPercent, signal })
     },
     onSuccess: () => {
       toastManager.add({
@@ -306,7 +251,7 @@ function RestoreForm({
               <div className="truncate font-medium text-sm">{file.name}</div>
               <div className="flex items-center gap-2 text-muted-foreground text-xs tabular-nums">
                 <span>{formatBytes(file.size)}</span>
-                {format && <Badge variant="outline">{RESTORE_FORMAT_LABELS[format]}</Badge>}
+                {format && <Badge variant="outline">{DUMP_FORMAT_LABELS[format]}</Badge>}
               </div>
             </div>
             <Button

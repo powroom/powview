@@ -8,12 +8,5 @@
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "error"
   },
-  "ignorePatterns": [
-    "dist/**",
-    "npm-package/**",
-    "start.js",
-    "node_modules/**",
-    "src/routeTree.gen.ts",
-    "src/components/ui/**"
-  ]
+  "ignorePatterns": ["dist/**", "npm-package/**", "node_modules/**", "src/routeTree.gen.ts", "src/components/ui/**"]
 }

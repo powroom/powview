@@ -6,6 +6,9 @@ import type { PendingChanges } from './pending'
 
 const FIELDS = ['id', 'name', 'active', 'note']
 
+/** The row address of one row version of a table without a key, as the server sends it. */
+const ADDRESS: RowKey = { tableoid: '16384', ctid: '(0,1)', xmin: '741' }
+
 /** A row id to its key; a row id missing here has no key, so the grid cannot address it. */
 function keyed(entries: [string, RowKey][]) {
   const map = new Map(entries)
@@ -189,7 +192,7 @@ describe('buildChanges', () => {
     })
   })
 
-  test('booleans and DEFAULT markers reach the change unchanged', () => {
+  test('booleans reach the change, and a DEFAULT marker is left out of an insert', () => {
     const p = pending({
       edits: new Map<string, Map<number, Cell>>([['r1', new Map<number, Cell>([[2, false]])]]),
       inserts: [
@@ -206,9 +209,18 @@ describe('buildChanges', () => {
     expect(buildChanges('public', 'orders', p, FIELDS, keyFor)).toEqual(
       changes({
         updates: [{ key: { id: '1' }, values: { active: false } }],
-        inserts: [{ values: { id: { default: true }, active: true, note: null } }],
+        inserts: [{ values: { active: true, note: null } }],
       }),
     )
+  })
+
+  test('a column called __proto__ keeps its value', () => {
+    const p = emptyPending()
+    p.edits.set('row-1', new Map([[1, 'edited']]))
+    p.inserts.push({ id: 'new', values: new Map([[1, 'added']]) })
+    const built = buildChanges('public', 'orders', p, ['id', '__proto__'], () => ({ id: '1' }))
+    expect(JSON.stringify(built.updates)).toBe('[{"key":{"id":"1"},"values":{"__proto__":"edited"}}]')
+    expect(JSON.stringify(built.inserts)).toBe('[{"values":{"__proto__":"added"}}]')
   })
 
   test('an edit on a row marked deleted is not emitted, and its delete is', () => {
@@ -230,12 +242,19 @@ describe('buildChanges', () => {
     )
   })
 
-  test('a ctid-keyed table addresses its rows by ctid', () => {
-    const ctidKey = keyed([['r1', { ctid: '(0,1)' }]])
+  test('a table without a key addresses its rows by the whole row address', () => {
+    const addressKey = keyed([['r1', ADDRESS]])
     const p = pending({ edits: new Map<string, Map<number, Cell>>([['r1', new Map<number, Cell>([[1, 'Ann']])]]) })
-    expect(buildChanges('public', 'orders', p, FIELDS, ctidKey)).toEqual(
-      changes({ updates: [{ key: { ctid: '(0,1)' }, values: { name: 'Ann' } }] }),
+    expect(buildChanges('public', 'orders', p, FIELDS, addressKey)).toEqual(
+      changes({ updates: [{ key: ADDRESS, values: { name: 'Ann' } }] }),
     )
+  })
+
+  test('a delete sends the whole row address as its key', () => {
+    const addressKey = keyed([['r1', ADDRESS]])
+    const p = pending({ deletes: new Set(['r1']) })
+    const sent = buildChanges('public', 'orders', p, FIELDS, addressKey).deletes[0]!.key
+    expect(Object.keys(sent)).toEqual(['tableoid', 'ctid', 'xmin'])
   })
 
   test('empty pending gives an empty change set', () => {
@@ -274,18 +293,32 @@ describe('previewSql', () => {
     expect(sql).toBe("BEGIN;\n\nDELETE FROM pairs WHERE a = '1' AND b IS NULL;\n\nCOMMIT;")
   })
 
-  test('a ctid row is addressed as a tid literal', () => {
-    const sql = previewSql(changes({ table: 't', updates: [{ key: { ctid: '(0,1)' }, values: { name: 'Ann' } }] }))
-    expect(sql).toBe("BEGIN;\n\nUPDATE t SET name = 'Ann' WHERE ctid = '(0,1)'::tid;\n\nCOMMIT;")
+  test('a row address is compared with each part as its own type', () => {
+    const sql = previewSql(changes({ table: 't', updates: [{ key: ADDRESS, values: { name: 'Ann' } }] }))
+    expect(sql).toBe(
+      "BEGIN;\n\nUPDATE t SET name = 'Ann' WHERE tableoid = '16384'::oid AND ctid = '(0,1)'::tid AND xmin = '741'::xid;\n\nCOMMIT;",
+    )
   })
 
-  test('an insert of only DEFAULT values is INSERT ... DEFAULT VALUES', () => {
-    const sql = previewSql(changes({ inserts: [{ values: { id: { default: true }, name: { default: true } } }] }))
+  test('a delete of a row address previews the same three casts', () => {
+    const sql = previewSql(changes({ table: 't', deletes: [{ key: ADDRESS }] }))
+    expect(sql).toBe(
+      "BEGIN;\n\nDELETE FROM t WHERE tableoid = '16384'::oid AND ctid = '(0,1)'::tid AND xmin = '741'::xid;\n\nCOMMIT;",
+    )
+  })
+
+  test('a column that is not a part of the address keeps its equality, whatever its name', () => {
+    const sql = previewSql(changes({ table: 't', deletes: [{ key: { id: '7', constructor: '8' } }] }))
+    expect(sql).toBe("BEGIN;\n\nDELETE FROM t WHERE id = '7' AND constructor = '8';\n\nCOMMIT;")
+  })
+
+  test('an insert without values is INSERT ... DEFAULT VALUES', () => {
+    const sql = previewSql(changes({ inserts: [{ values: {} }] }))
     expect(sql).toBe('BEGIN;\n\nINSERT INTO orders DEFAULT VALUES;\n\nCOMMIT;')
   })
 
-  test('DEFAULT values are left out of an insert that has other values', () => {
-    const sql = previewSql(changes({ inserts: [{ values: { id: { default: true }, name: 'Bo', note: null } }] }))
+  test('an insert lists only the columns that have values', () => {
+    const sql = previewSql(changes({ inserts: [{ values: { name: 'Bo', note: null } }] }))
     expect(sql).toBe("BEGIN;\n\nINSERT INTO orders (name, note) VALUES ('Bo', NULL);\n\nCOMMIT;")
   })
 

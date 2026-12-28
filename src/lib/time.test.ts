@@ -10,6 +10,12 @@ describe('time display', () => {
     expect(parseTimestamptz('4713-01-01 00:00:00+00 BC')).toBeNull()
   })
 
+  test('years 0 to 99 are not read as 1900 to 1999', () => {
+    expect(parseTimestamptz('0050-01-01 00:00:00+00')?.ms).toBe(Date.parse('0050-01-01T00:00:00Z'))
+    expect(parseTimestamptz('0000-01-01 00:00:00+00')?.ms).toBe(Date.parse('0000-01-01T00:00:00Z'))
+    expect(parseTimestamptz('0099-12-31 23:59:59.5+01')?.ms).toBe(Date.parse('0099-12-31T22:59:59Z'))
+  })
+
   test('same instant in another zone is the same value', () => {
     expect(sameTimestamptz('2025-06-23 22:14:08.919472+00', '2025-06-24 05:14:08.919472+07')).toBe(true)
     expect(sameTimestamptz('2025-06-23 22:14:08.5+00', '2025-06-23 22:14:08.500000+00')).toBe(true)

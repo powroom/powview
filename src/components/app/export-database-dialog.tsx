@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DownloadIcon } from 'lucide-react'
 import { useState } from 'react'
+import { apiGet } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -21,14 +22,14 @@ import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   EXPORT_STATUS_PATH,
-  PG_DUMP_MISSING_MESSAGE,
   type DatabaseExportRequest,
   type ExportContent,
-  type ExportFormat,
+  type DumpFormat,
   type PgDumpStatus,
 } from '@/lib/db-export'
+import { shellWord } from '@/lib/shell'
 import { useExportDatabaseDialog } from '@/lib/export-database-dialog'
-import { createExportJob } from '@/lib/jobs-client'
+import { createExportJob } from '@/api/jobs'
 import { allRelationsQuery, schemasQuery } from '@/lib/queries'
 import type { RelationInfo } from '@/lib/types'
 import { relationKindLabel } from '@/lib/format'
@@ -63,13 +64,8 @@ export function ExportDatabaseDialog({ connectionId, database }: { connectionId:
   )
 }
 
-async function fetchStatus(): Promise<PgDumpStatus> {
-  const res = await fetch(EXPORT_STATUS_PATH, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
-    throw new Error(body?.error?.message ?? `Could not check pg_dump (HTTP ${res.status}).`)
-  }
-  return (await res.json()) as PgDumpStatus
+function fetchStatus(): Promise<PgDumpStatus> {
+  return apiGet<PgDumpStatus>(EXPORT_STATUS_PATH)
 }
 
 const relationKey = (r: Pick<RelationInfo, 'schema' | 'name'>) => JSON.stringify([r.schema, r.name])
@@ -85,7 +81,7 @@ function ExportForm({
 }) {
   const [content, setContent] = useState<ExportContent>('all')
   const [scope, setScope] = useState<Scope>('database')
-  const [format, setFormat] = useState<ExportFormat>('sql')
+  const [format, setFormat] = useState<DumpFormat>('sql')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [starting, setStarting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -101,8 +97,8 @@ function ExportForm({
   const schemas = useQuery({ ...schemasQuery(connectionId, database), enabled: choosing })
   const relations = useQuery({ ...allRelationsQuery(connectionId, database), enabled: choosing })
 
-  const available = status.data?.available === true
-  const missing = status.data?.available === false
+  const pgDump = status.data?.version ?? null
+  const problem = status.error?.message ?? status.data?.problem ?? null
 
   // Schemas shown in the list, with their tables and views (partition children follow their parent).
   const visibleSchemas = (schemas.data ?? []).filter((s) => !s.isSystem)
@@ -120,12 +116,12 @@ function ExportForm({
     selected,
   )
   const nothingChosen = choosing && selected.size === 0
-  const canExport = available && !nothingChosen && !(choosing && (schemas.isPending || relations.isPending))
+  const canExport = pgDump !== null && !nothingChosen && !(choosing && (schemas.isPending || relations.isPending))
 
-  const restoreHints: Record<ExportFormat, string> = {
-    sql: `Restore into an empty database with: psql -d ${database} -f file.sql`,
-    'sql-gz': `Restore into an empty database with: gunzip -c file.sql.gz | psql -d ${database}`,
-    custom: `Restore into an empty database with: pg_restore -d ${database} file.dump`,
+  const restoreHints: Record<DumpFormat, string> = {
+    sql: `Restore into an empty database with: psql -d ${shellWord(database)} -f file.sql`,
+    'sql-gz': `Restore into an empty database with: gunzip -c file.sql.gz | psql -d ${shellWord(database)}`,
+    custom: `Restore into an empty database with: pg_restore -d ${shellWord(database)} file.dump`,
   }
   const restore = restoreHints[format]
 
@@ -188,13 +184,9 @@ function ExportForm({
       </DialogHeader>
 
       <DialogPanel className="flex h-full flex-col gap-6">
-        {missing ? (
+        {problem !== null ? (
           <Alert variant="error">
-            <AlertDescription>{PG_DUMP_MISSING_MESSAGE}</AlertDescription>
-          </Alert>
-        ) : status.error ? (
-          <Alert variant="error">
-            <AlertDescription>{status.error.message}</AlertDescription>
+            <AlertDescription>{problem}</AlertDescription>
           </Alert>
         ) : null}
 
@@ -296,7 +288,7 @@ function ExportForm({
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 font-medium text-sm">Format</legend>
-          <RadioGroup onValueChange={(value) => setFormat(value as ExportFormat)} value={format}>
+          <RadioGroup onValueChange={(value) => setFormat(value as DumpFormat)} value={format}>
             <label className="flex items-center gap-2 text-sm">
               <Radio value="sql" />
               SQL file (.sql)
@@ -323,7 +315,7 @@ function ExportForm({
       <DialogFooter>
         {/* which pg_dump runs, out of the way (always there, so the footer never shifts) */}
         <span className="min-h-4 self-center text-muted-foreground text-xs sm:me-auto">
-          {available && status.data?.version ? `pg_dump ${status.data.version}` : ''}
+          {pgDump !== null ? `pg_dump ${pgDump}` : ''}
         </span>
         <DialogClose render={<Button disabled={starting} variant="ghost" />}>Cancel</DialogClose>
         <Tooltip>

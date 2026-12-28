@@ -9,13 +9,12 @@ import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmente
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
-import { useAppStore } from '@/lib/store'
+import { PAGE_SIZES, useAppStore } from '@/lib/store'
 import { setTheme, useTheme } from '@/lib/theme'
 import type { Theme } from '@/lib/theme'
 import { localZoneName } from '@/lib/time'
 import { APP_VERSION } from '@/lib/version'
 
-const PAGE_SIZES = [50, 100, 250, 500, 1000]
 const MAX_ROWS = [100, 500, 1000, 5000, 10000]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
