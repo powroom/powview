@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { copyText, rowToJson, toCsv, toJson, toSqlInserts } from './export'
+import { copyText, rowToJson, toCsv, toJson, toMarkdown, toSqlInserts } from './export'
 import type { ExportField } from './export'
 
 const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
@@ -135,6 +135,13 @@ describe('the table file formats', () => {
     ]
     expect(toSqlInserts('t', money, [['1e-07', 'NaN', '$1.00']])).toBe(
       "INSERT INTO t (tiny, nan, price) VALUES (1e-07, 'NaN', '$1.00');\n",
+    )
+  })
+
+  test('Markdown keeps pipes and backslashes in their cell', () => {
+    const one: ExportField[] = [{ name: 'a|b', kind: 'text' }]
+    expect(toMarkdown(one, [['x|y'], ['x\\|y'], ['C:\\new'], [null]])).toBe(
+      ['| a\\|b |', '| --- |', '| x\\|y |', '| x\\\\\\|y |', '| C:\\\\new |', '| NULL |', ''].join('\n'),
     )
   })
 })

@@ -102,8 +102,9 @@ export function toSqlInserts(table: string, fields: ExportField[], rows: Cell[][
   )
 }
 
-function toMarkdown(fields: ExportField[], rows: Cell[][]): string {
-  const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+/** A GitHub table. A backslash is escaped too: without that, one in front of a `|` would undo its escape. */
+export function toMarkdown(fields: ExportField[], rows: Cell[][]): string {
+  const esc = (s: string) => s.replace(/[\\|]/g, '\\$&').replace(/\n/g, ' ')
   const head = `| ${fields.map((f) => esc(f.name)).join(' | ')} |`
   const sep = `| ${fields.map(() => '---').join(' | ')} |`
   const body = rows.map((r) => `| ${r.map((v) => (v === null ? 'NULL' : esc(cellToText(v)))).join(' | ')} |`)
