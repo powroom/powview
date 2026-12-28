@@ -1,0 +1,170 @@
+[
+  {
+    "name": "plain values",
+    "text": "id,name\n1,Ann\n2,Bob\n",
+    "delimiter": ",",
+    "records": [["id", "name"], ["1", "Ann"], ["2", "Bob"]],
+    "lines": [1, 2, 3]
+  },
+  {
+    "name": "no line end after the last record",
+    "text": "a,b\nc,d",
+    "delimiter": ",",
+    "records": [["a", "b"], ["c", "d"]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "an empty file",
+    "text": "",
+    "delimiter": ",",
+    "records": [],
+    "lines": []
+  },
+  {
+    "name": "only line ends",
+    "text": "\n\r\n\n",
+    "delimiter": ",",
+    "records": [],
+    "lines": []
+  },
+  {
+    "name": "quoted values keep delimiters, quotes and line ends",
+    "text": "\"a,b\",\"say \"\"hi\"\"\",\"\"\"\"\n\"one\ntwo\r\nthree\",x,\n",
+    "delimiter": ",",
+    "records": [["a,b", "say \"hi\"", "\""], ["one\ntwo\r\nthree", "x", ""]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "a record that runs over several lines moves the ones after it",
+    "text": "h1,h2\n\"multi\nline\",x\n\ny,z\n",
+    "delimiter": ",",
+    "records": [["h1", "h2"], ["multi\nline", "x"], ["y", "z"]],
+    "lines": [1, 2, 5]
+  },
+  {
+    "name": "Windows line ends",
+    "text": "a,b\r\n\"c\",d\r\n\r\ne,\"f\r\ng\"\r\nh,i\r\n",
+    "delimiter": ",",
+    "records": [["a", "b"], ["c", "d"], ["e", "f\r\ng"], ["h", "i"]],
+    "lines": [1, 2, 4, 6]
+  },
+  {
+    "name": "old Macintosh line ends",
+    "text": "a,b\r\"c\rd\",e\r\rf,g",
+    "delimiter": ",",
+    "records": [["a", "b"], ["c\rd", "e"], ["f", "g"]],
+    "lines": [1, 2, 5]
+  },
+  {
+    "name": "empty lines before the first record",
+    "text": "\n\r\n\ra,b\n",
+    "delimiter": ",",
+    "records": [["a", "b"]],
+    "lines": [4]
+  },
+  {
+    "name": "empty values are values",
+    "text": "a,,c\n,\n\"\"\n,,\n",
+    "delimiter": ",",
+    "records": [["a", "", "c"], ["", ""], [""], ["", "", ""]],
+    "lines": [1, 2, 3, 4]
+  },
+  {
+    "name": "a delimiter at the end of the file",
+    "text": "a,b\nc,",
+    "delimiter": ",",
+    "records": [["a", "b"], ["c", ""]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "a line of spaces is a value",
+    "text": "a\n  \nb\n",
+    "delimiter": ",",
+    "records": [["a"], ["  "], ["b"]],
+    "lines": [1, 2, 3]
+  },
+  {
+    "name": "records of different lengths",
+    "text": "a,b,c\n1\n1,2,3,4\n",
+    "delimiter": ",",
+    "records": [["a", "b", "c"], ["1"], ["1", "2", "3", "4"]],
+    "lines": [1, 2, 3]
+  },
+  {
+    "name": "a quote inside a plain value is a character",
+    "text": "5\" screen,x\n a\"b\"\"c, \"d\"\n",
+    "delimiter": ",",
+    "records": [["5\" screen", "x"], [" a\"b\"\"c", " \"d\""]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "text after the closing quote belongs to the value",
+    "text": "\"a\"x,\"b\" \"c\",\"\"d\"\n",
+    "delimiter": ",",
+    "records": [["ax", "b \"c\"", "d\""]],
+    "lines": [1]
+  },
+  {
+    "name": "a quote that is never closed runs to the end of the file",
+    "text": "a,b\n\"c,d\ne,f\n",
+    "delimiter": ",",
+    "records": [["a", "b"], ["c,d\ne,f\n"]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "the file ends with a quote",
+    "text": "a,\"\nb,\"",
+    "delimiter": ",",
+    "records": [["a", "\nb,"]],
+    "lines": [1]
+  },
+  {
+    "name": "a byte order mark is not a part of the first value",
+    "text": "\ufeffid,name\n1,Ann\n",
+    "delimiter": ",",
+    "records": [["id", "name"], ["1", "Ann"]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "a quoted value after a byte order mark",
+    "text": "\ufeff\"i,d\",name\n",
+    "delimiter": ",",
+    "records": [["i,d", "name"]],
+    "lines": [1]
+  },
+  {
+    "name": "only a byte order mark",
+    "text": "\ufeff",
+    "delimiter": ",",
+    "records": [],
+    "lines": []
+  },
+  {
+    "name": "characters of several bytes",
+    "text": "é,\"日本,語\"\n😀,ü\n",
+    "delimiter": ",",
+    "records": [["é", "日本,語"], ["😀", "ü"]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "semicolons",
+    "text": "a;b\n\"c;d\";e,f\n",
+    "delimiter": ";",
+    "records": [["a", "b"], ["c;d", "e,f"]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "tabs",
+    "text": "a\tb\n\t\n",
+    "delimiter": "\t",
+    "records": [["a", "b"], ["", ""]],
+    "lines": [1, 2]
+  },
+  {
+    "name": "vertical bars",
+    "text": "a|b\n\"c|d\"|e\n",
+    "delimiter": "|",
+    "records": [["a", "b"], ["c|d", "e"]],
+    "lines": [1, 2]
+  }
+]

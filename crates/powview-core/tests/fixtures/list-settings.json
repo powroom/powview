@@ -1,0 +1,22 @@
+[
+  { "name": "search_path", "value": "app, public", "sql": "'app', 'public'" },
+  { "name": "search_path", "value": "\"$user\", public", "sql": "'$user', 'public'" },
+  { "name": "search_path", "value": " app ,public ", "sql": "'app', 'public'" },
+  { "name": "search_path", "value": "\"Two Words\"", "sql": "'Two Words'" },
+  { "name": "search_path", "value": "\"a\"\"b\"", "sql": "'a\"b'" },
+  { "name": "search_path", "value": "\"a,b\", c", "sql": "'a,b', 'c'" },
+  { "name": "search_path", "value": "Sales", "sql": "'Sales'" },
+  { "name": "search_path", "value": "", "sql": "''" },
+  { "name": "Search_Path", "value": "app, public", "sql": "'app', 'public'" },
+  { "name": "search_path", "value": "it's", "sql": "'it''s'" },
+  { "name": "search_path", "value": "a\\b", "sql": "E'a\\\\b'" },
+  { "name": "temp_tablespaces", "value": "ts1, ts2", "sql": "'ts1', 'ts2'" },
+  { "name": "DateStyle", "value": "ISO, DMY", "sql": "'ISO, DMY'" },
+  { "name": "work_mem", "value": "64MB", "sql": "'64MB'" },
+  { "name": "search_path", "value": "a b", "sql": null },
+  { "name": "search_path", "value": "a,", "sql": null },
+  { "name": "search_path", "value": ", a", "sql": null },
+  { "name": "search_path", "value": "a,,b", "sql": null },
+  { "name": "search_path", "value": "\"a", "sql": null },
+  { "name": "search_path", "value": "\"a\" b", "sql": null }
+]

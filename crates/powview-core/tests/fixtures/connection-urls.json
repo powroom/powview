@@ -1,0 +1,532 @@
+[
+  {
+    "name": "postgres:// scheme with every part",
+    "url": "postgres://ann:s3cret@db.internal:6543/orders",
+    "parsed": { "host": "db.internal", "port": 6543, "database": "orders", "user": "ann", "password": "s3cret", "ssl": null }
+  },
+  {
+    "name": "postgresql:// scheme reads the same way",
+    "url": "postgresql://ann:s3cret@db.internal:6543/orders",
+    "parsed": { "host": "db.internal", "port": 6543, "database": "orders", "user": "ann", "password": "s3cret", "ssl": null }
+  },
+  {
+    "name": "scheme is case-insensitive",
+    "url": "POSTGRES://h/d",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "mixed-case scheme",
+    "url": "PostgreSQL://h/d",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "surrounding white space is ignored",
+    "url": "   postgres://ann@h:5432/db  ",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": null, "ssl": null }
+  },
+  {
+    "name": "another scheme is not a connection URL",
+    "url": "mysql://ann@h/db",
+    "parsed": null
+  },
+  {
+    "name": "http scheme is not a connection URL",
+    "url": "http://h/d",
+    "parsed": null
+  },
+  {
+    "name": "scheme without the slashes is not a connection URL",
+    "url": "postgres:/h/db",
+    "parsed": null
+  },
+  {
+    "name": "a bare host and port is not a connection URL",
+    "url": "localhost:5432",
+    "parsed": null
+  },
+  {
+    "name": "an empty string is not a connection URL",
+    "url": "",
+    "parsed": null
+  },
+  {
+    "name": "empty address takes every default",
+    "url": "postgres://",
+    "parsed": { "host": "localhost", "port": 5432, "database": "postgres", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty host is localhost",
+    "url": "postgres:///db",
+    "parsed": { "host": "localhost", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty host with a port",
+    "url": "postgres://:5433/db",
+    "parsed": { "host": "localhost", "port": 5433, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty port is the default port",
+    "url": "postgres://h:/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "no database is postgres",
+    "url": "postgres://h",
+    "parsed": { "host": "h", "port": 5432, "database": "postgres", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty database is postgres",
+    "url": "postgres://h/",
+    "parsed": { "host": "h", "port": 5432, "database": "postgres", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty user is postgres",
+    "url": "postgres://:pw@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": null, "password": "pw", "ssl": null }
+  },
+  {
+    "name": "user without a password",
+    "url": "postgres://ann@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": null, "ssl": null }
+  },
+  {
+    "name": "port 80 is kept, it is not the http default",
+    "url": "postgres://h:80/db",
+    "parsed": { "host": "h", "port": 80, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "port 65535 is the largest port",
+    "url": "postgres://h:65535/db",
+    "parsed": { "host": "h", "port": 65535, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "port 65536 is refused",
+    "url": "postgres://h:65536/db",
+    "parsed": null
+  },
+  {
+    "name": "port 99999 is refused",
+    "url": "postgres://h:99999/db",
+    "parsed": null
+  },
+  {
+    "name": "port with a plus sign is refused",
+    "url": "postgres://h:+80/db",
+    "parsed": null
+  },
+  {
+    "name": "port with letters is refused",
+    "url": "postgres://h:abc/db",
+    "parsed": null
+  },
+  {
+    "name": "two colons before the slash are refused",
+    "url": "postgres://h:80:90/db",
+    "parsed": null
+  },
+  {
+    "name": "a bare IPv6 address without brackets is refused",
+    "url": "postgres://::1/db",
+    "parsed": null
+  },
+  {
+    "name": "IPv6 host in brackets without a port",
+    "url": "postgres://[::1]/db",
+    "parsed": { "host": "::1", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "IPv6 host in brackets with a port",
+    "url": "postgres://[::1]:5433/db",
+    "parsed": { "host": "::1", "port": 5433, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "IPv6 host with a user and a port",
+    "url": "postgres://user@[::1]:5433/db",
+    "parsed": { "host": "::1", "port": 5433, "database": "db", "user": "user", "password": null, "ssl": null }
+  },
+  {
+    "name": "IPv6 host with a zone id, percent-encoded",
+    "url": "postgres://[fe80::1%25eth0]/db",
+    "parsed": { "host": "fe80::1%eth0", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "IPv6 host with a longer address",
+    "url": "postgres://[2001:db8::1]/db",
+    "parsed": { "host": "2001:db8::1", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "unclosed bracket is refused",
+    "url": "postgres://[::1",
+    "parsed": null
+  },
+  {
+    "name": "unclosed bracket before the database is refused",
+    "url": "postgres://[::1/db",
+    "parsed": null
+  },
+  {
+    "name": "text after the closing bracket is refused",
+    "url": "postgres://[::1]x/db",
+    "parsed": null
+  },
+  {
+    "name": "empty brackets are refused",
+    "url": "postgres://[]/db",
+    "parsed": null
+  },
+  {
+    "name": "host name is kept in upper case",
+    "url": "postgres://DB.Internal/db",
+    "parsed": { "host": "DB.Internal", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "non-ASCII host and database",
+    "url": "postgres://bücher.example/données",
+    "parsed": { "host": "bücher.example", "port": 5432, "database": "données", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "percent-encoded socket directory is decoded",
+    "url": "postgres://%2Fvar%2Frun%2Fpostgresql/db",
+    "parsed": { "host": "/var/run/postgresql", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "bare percent in the host is kept as typed",
+    "url": "postgres://100%h/db",
+    "parsed": { "host": "100%h", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "password with # / ? : and @ is read whole",
+    "url": "postgres://ann:p#/?:@x@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "p#/?:@x", "ssl": null }
+  },
+  {
+    "name": "password with a slash",
+    "url": "postgres://u:p@ss/w@h/d",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": "u", "password": "p@ss/w", "ssl": null }
+  },
+  {
+    "name": "the first colon ends the user name",
+    "url": "postgres://user:pa:ss@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "user", "password": "pa:ss", "ssl": null }
+  },
+  {
+    "name": "a raw @ in the password is read up to the last @",
+    "url": "postgres://user:p@ss@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "user", "password": "p@ss", "ssl": null }
+  },
+  {
+    "name": "pasted password with # and an IP host",
+    "url": "postgres://postgres:Sample1#@192.0.2.10:5432/reports",
+    "parsed": { "host": "192.0.2.10", "port": 5432, "database": "reports", "user": "postgres", "password": "Sample1#", "ssl": null }
+  },
+  {
+    "name": "password with @ / ? : and # together, with sslmode",
+    "url": "postgresql://ann:p@ss/w?rd:#x@db.internal:6543/orders?sslmode=require",
+    "parsed": { "host": "db.internal", "port": 6543, "database": "orders", "user": "ann", "password": "p@ss/w?rd:#x", "ssl": "require" }
+  },
+  {
+    "name": "IPv6 host with a password that has special characters",
+    "url": "postgres://ann:x#y@[::1]:5433/db",
+    "parsed": { "host": "::1", "port": 5433, "database": "db", "user": "ann", "password": "x#y", "ssl": null }
+  },
+  {
+    "name": "a built URL with a password inserted keeps its host, port, database and ssl",
+    "url": "postgresql://ann:p#@/?:@[2001:db8::1]:5433/orders?sslmode=verify-full",
+    "parsed": { "host": "2001:db8::1", "port": 5433, "database": "orders", "user": "ann", "password": "p#@/?:", "ssl": "verify-full" }
+  },
+  {
+    "name": "percent-encoded user is decoded",
+    "url": "postgres://us%40er:p%40ss%3Aword%2F%25@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "us@er", "password": "p@ss:word/%", "ssl": null }
+  },
+  {
+    "name": "an escape is decoded once",
+    "url": "postgres://ann:p%2540@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "p%40", "ssl": null }
+  },
+  {
+    "name": "a percent-encoded password with special characters",
+    "url": "postgresql://ann:a%40b%2Fc%3Fd%3Ae%23f@db.internal:5432/orders",
+    "parsed": { "host": "db.internal", "port": 5432, "database": "orders", "user": "ann", "password": "a@b/c?d:e#f", "ssl": null }
+  },
+  {
+    "name": "a bare percent in the password is kept as typed",
+    "url": "postgres://user:100%@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "user", "password": "100%", "ssl": null }
+  },
+  {
+    "name": "a bare percent followed by # is kept as typed",
+    "url": "postgres://user:100%#x@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "user", "password": "100%#x", "ssl": null }
+  },
+  {
+    "name": "escape-like text in a password is kept as typed",
+    "url": "postgres://ann:p%40ss%@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "p%40ss%", "ssl": null }
+  },
+  {
+    "name": "an invalid escape keeps the whole password as typed",
+    "url": "postgres://ann:50%off%41@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "50%off%41", "ssl": null }
+  },
+  {
+    "name": "an escape that is not UTF-8 keeps the password as typed",
+    "url": "postgres://ann:%FF@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "%FF", "ssl": null }
+  },
+  {
+    "name": "a bare percent in the user name is kept as typed",
+    "url": "postgres://100%:pw@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "100%", "password": "pw", "ssl": null }
+  },
+  {
+    "name": "a database with a bare percent is kept as typed",
+    "url": "postgres://h/100% off",
+    "parsed": { "host": "h", "port": 5432, "database": "100% off", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "the database is everything up to the query, slashes included",
+    "url": "postgres://h/a/b",
+    "parsed": { "host": "h", "port": 5432, "database": "a/b", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "an escaped database is decoded",
+    "url": "postgres://h/my%20db%2Fx%3Fy%23z",
+    "parsed": { "host": "h", "port": 5432, "database": "my db/x?y#z", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "a euro sign in the database is decoded",
+    "url": "postgres://h/%E2%82%AC",
+    "parsed": { "host": "h", "port": 5432, "database": "€", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "# has no special meaning in the database",
+    "url": "postgres://h/d#x",
+    "parsed": { "host": "h", "port": 5432, "database": "d#x", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "a colon without an @ is a port, not a password",
+    "url": "postgres://user:pass/db",
+    "parsed": null
+  },
+  {
+    "name": "sslmode=disable",
+    "url": "postgres://h/d?sslmode=disable",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "disable" }
+  },
+  {
+    "name": "sslmode=require",
+    "url": "postgres://h/d?sslmode=require",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "sslmode is compared in any case",
+    "url": "postgres://h/d?sslmode=REQUIRE",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "sslmode=prefer is read as require",
+    "url": "postgres://h/d?sslmode=prefer",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "sslmode=verify-ca is read as verify-full",
+    "url": "postgres://h/d?sslmode=verify-ca",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "verify-full" }
+  },
+  {
+    "name": "sslmode=verify-full",
+    "url": "postgres://h/d?sslmode=VERIFY-FULL",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "verify-full" }
+  },
+  {
+    "name": "empty sslmode gives disable",
+    "url": "postgres://h/d?sslmode=",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "ssl=true",
+    "url": "postgres://h/d?ssl=true",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "ssl=TRUE",
+    "url": "postgres://h/d?ssl=TRUE",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "ssl=1",
+    "url": "postgres://h/d?ssl=1",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "ssl=false",
+    "url": "postgres://h/d?ssl=false",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "disable" }
+  },
+  {
+    "name": "ssl=0",
+    "url": "postgres://h/d?ssl=0",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "disable" }
+  },
+  {
+    "name": "sslmode=disable with ssl=true gives require",
+    "url": "postgres://h/d?sslmode=disable&ssl=true",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "empty sslmode falls through to ssl=true",
+    "url": "postgres://h/d?sslmode=&ssl=true",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "the last sslmode counts",
+    "url": "postgres://h/d?sslmode=disable&sslmode=require",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "the last ssl counts",
+    "url": "postgres://h/d?ssl=false&ssl=true",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "ssl settings after a password with special characters",
+    "url": "postgres://ann:x#y@h/db?sslmode=verify-ca",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "x#y", "ssl": "verify-full" }
+  },
+  {
+    "name": "other parameters do not change ssl",
+    "url": "postgres://h/d?application_name=x",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "no credentials, port and sslmode together",
+    "url": "postgres://h:6000/db?sslmode=require",
+    "parsed": { "host": "h", "port": 6000, "database": "db", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "@ in a parameter, with credentials and no database",
+    "url": "postgres://ann:pw@db.internal?application_name=me@work",
+    "parsed": { "host": "db.internal", "port": 5432, "database": "postgres", "user": "ann", "password": "pw", "ssl": null }
+  },
+  {
+    "name": "@ in a parameter, with credentials and a database",
+    "url": "postgres://ann:pw@db.internal/shop?application_name=me@work",
+    "parsed": { "host": "db.internal", "port": 5432, "database": "shop", "user": "ann", "password": "pw", "ssl": null }
+  },
+  {
+    "name": "@ in a parameter, without credentials",
+    "url": "postgres://h/db?application_name=me@work",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "@ in a parameter, without credentials or a database",
+    "url": "postgres://h?application_name=me@work",
+    "parsed": { "host": "h", "port": 5432, "database": "postgres", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "two parameters with an @",
+    "url": "postgres://ann:pw@db.internal/shop?application_name=me@work&fallback_application_name=x@y",
+    "parsed": { "host": "db.internal", "port": 5432, "database": "shop", "user": "ann", "password": "pw", "ssl": null }
+  },
+  {
+    "name": "password with / ? and @, and a parameter with an @",
+    "url": "postgres://ann:p/q?r@s@db.internal/shop?application_name=me@work",
+    "parsed": { "host": "db.internal", "port": 5432, "database": "shop", "user": "ann", "password": "p/q?r@s", "ssl": null }
+  },
+  {
+    "name": "libpq example: host and port parameters without a host",
+    "url": "postgresql:///mydb?host=localhost&port=5433",
+    "parsed": { "host": "localhost", "port": 5433, "database": "mydb", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "parameters win over the part in front of ?",
+    "url": "postgres://old:old@old.internal:6000/old?host=db.internal&port=5433&dbname=shop&user=ann&password=a+b%26c",
+    "parsed": { "host": "db.internal", "port": 5433, "database": "shop", "user": "ann", "password": "a+b&c", "ssl": null }
+  },
+  {
+    "name": "parameters alone give the whole place and the credentials",
+    "url": "postgres:///x?host=db.internal&port=5433&dbname=shop&user=ann&password=a+b%26c",
+    "parsed": { "host": "db.internal", "port": 5433, "database": "shop", "user": "ann", "password": "a+b&c", "ssl": null }
+  },
+  {
+    "name": "a port parameter that is not a number is refused",
+    "url": "postgres://h/db?port=abc",
+    "parsed": null
+  },
+  {
+    "name": "a port parameter out of range is refused",
+    "url": "postgres://h/db?port=65536",
+    "parsed": null
+  },
+  {
+    "name": "an empty host parameter says nothing",
+    "url": "postgres://h/db?host=",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "empty user and password parameters say nothing",
+    "url": "postgres://ann:pw@h/db?user=&password=",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "pw", "ssl": null }
+  },
+  {
+    "name": "the last host parameter counts, as in libpq",
+    "url": "postgres:///x?host=a&host=b",
+    "parsed": { "host": "b", "port": 5432, "database": "x", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "an empty repeated host parameter does not replace a value",
+    "url": "postgres:///x?host=a&host=",
+    "parsed": { "host": "a", "port": 5432, "database": "x", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "the last port parameter counts",
+    "url": "postgres://h/d?port=1&port=5433",
+    "parsed": { "host": "h", "port": 5433, "database": "d", "user": null, "password": null, "ssl": null }
+  },
+  {
+    "name": "sslmode=allow is read as require",
+    "url": "postgres://h/d?sslmode=allow",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "sslmode=no-verify is read as require",
+    "url": "postgres://h/d?sslmode=no-verify",
+    "parsed": { "host": "h", "port": 5432, "database": "d", "user": null, "password": null, "ssl": "require" }
+  },
+  {
+    "name": "ssl=yes is refused, not read as no TLS",
+    "url": "postgres://h/d?ssl=yes",
+    "parsed": null
+  },
+  {
+    "name": "sslmode with a typo is refused, not read as require",
+    "url": "postgres://h/d?sslmode=verify_full",
+    "parsed": null
+  },
+  {
+    "name": "port 0 in the URL is refused",
+    "url": "postgres://h:0/d",
+    "parsed": null
+  },
+  {
+    "name": "port 0 in the port parameter is refused",
+    "url": "postgres://h/d?port=0",
+    "parsed": null
+  },
+  {
+    "name": "a plus sign in a parameter is not a space",
+    "url": "postgres://ann@h/db?password=a+b",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "a+b", "ssl": null }
+  },
+  {
+    "name": "a password 12/34 with a database that would hold an @",
+    "url": "postgres://ann:12/34@h/db",
+    "parsed": { "host": "h", "port": 5432, "database": "db", "user": "ann", "password": "12/34", "ssl": null }
+  },
+  {
+    "name": "a port out of range with an @ in a parameter and credentials is refused, not sent elsewhere",
+    "url": "postgres://ann:pw@h:99999/shop?application_name=me@work",
+    "parsed": null
+  }
+]

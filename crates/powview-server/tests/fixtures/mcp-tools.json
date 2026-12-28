@@ -1,0 +1,437 @@
+{
+  "list_connections": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "accepted": [
+      {"arguments": {}},
+      {},
+      {"arguments": null},
+      {"arguments": {"unknownKey": "x"}}
+    ],
+    "refused": [
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true}
+    ]
+  },
+  "list_schemas": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Connection id, or its exact name."
+        },
+        "database": {
+          "description": "Database on the connection. Defaults to the connection database.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "connection"
+      ]
+    },
+    "accepted": [
+      {"arguments": {"connection": "c", "database": "d"}},
+      {"arguments": {"connection": "  x  ", "database": "d"}},
+      {"arguments": {"connection": {"repeat": "x", "times": 256}, "database": "d"}},
+      {"arguments": {"connection": "bad", "database": "d"}},
+      {"arguments": {"connection": "c"}},
+      {"arguments": {"connection": "c", "database": "  x  "}},
+      {"arguments": {"connection": "c", "database": "bad"}},
+      {"arguments": {"connection": "c", "database": "d", "unknownKey": "x"}}
+    ],
+    "refused": [
+            {"arguments": {"connection": "c", "database": {"repeat": "x", "times": 256}}},
+      {},
+      {"arguments": null},
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true},
+      {"arguments": {"database": "d"}},
+      {"arguments": {"connection": null, "database": "d"}},
+      {"arguments": {"connection": 0, "database": "d"}},
+      {"arguments": {"connection": 1.5, "database": "d"}},
+      {"arguments": {"connection": "", "database": "d"}},
+      {"arguments": {"connection": [], "database": "d"}},
+      {"arguments": {"connection": {}, "database": "d"}},
+      {"arguments": {"connection": true, "database": "d"}},
+      {"arguments": {"connection": 70000, "database": "d"}},
+      {"arguments": {"connection": "c", "database": null}},
+      {"arguments": {"connection": "c", "database": 0}},
+      {"arguments": {"connection": "c", "database": 1.5}},
+      {"arguments": {"connection": "c", "database": ""}},
+      {"arguments": {"connection": "c", "database": []}},
+      {"arguments": {"connection": "c", "database": {}}},
+      {"arguments": {"connection": "c", "database": true}},
+      {"arguments": {"connection": "c", "database": 70000}}
+    ]
+  },
+  "list_tables": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Connection id, or its exact name."
+        },
+        "schema": {
+          "description": "Schema name. Defaults to all user schemas (tables) or public (describe).",
+          "type": "string",
+          "minLength": 1
+        },
+        "database": {
+          "description": "Database on the connection. Defaults to the connection database.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "connection"
+      ]
+    },
+    "accepted": [
+      {"arguments": {"connection": "c", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "  x  ", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": {"repeat": "x", "times": 256}, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "bad", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "  x  ", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "bad", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "s"}},
+      {"arguments": {"connection": "c", "schema": "s", "database": "  x  "}},
+      {"arguments": {"connection": "c", "schema": "s", "database": "bad"}},
+      {"arguments": {"connection": "c", "schema": "s", "database": "d", "unknownKey": "x"}}
+    ],
+    "refused": [
+            {"arguments": {"connection": "c", "schema": {"repeat": "x", "times": 256}, "database": "d"}},
+            {"arguments": {"connection": "c", "schema": "s", "database": {"repeat": "x", "times": 256}}},
+      {},
+      {"arguments": null},
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true},
+      {"arguments": {"schema": "s", "database": "d"}},
+      {"arguments": {"connection": null, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 0, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 1.5, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": [], "schema": "s", "database": "d"}},
+      {"arguments": {"connection": {}, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": true, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 70000, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": null, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": 0, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": 1.5, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": [], "database": "d"}},
+      {"arguments": {"connection": "c", "schema": {}, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": true, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": 70000, "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "s", "database": null}},
+      {"arguments": {"connection": "c", "schema": "s", "database": 0}},
+      {"arguments": {"connection": "c", "schema": "s", "database": 1.5}},
+      {"arguments": {"connection": "c", "schema": "s", "database": ""}},
+      {"arguments": {"connection": "c", "schema": "s", "database": []}},
+      {"arguments": {"connection": "c", "schema": "s", "database": {}}},
+      {"arguments": {"connection": "c", "schema": "s", "database": true}},
+      {"arguments": {"connection": "c", "schema": "s", "database": 70000}}
+    ]
+  },
+  "describe_table": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Connection id, or its exact name."
+        },
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Table name."
+        },
+        "schema": {
+          "description": "Schema name. Defaults to all user schemas (tables) or public (describe).",
+          "type": "string",
+          "minLength": 1
+        },
+        "database": {
+          "description": "Database on the connection. Defaults to the connection database.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "connection",
+        "table"
+      ]
+    },
+    "accepted": [
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "  x  ", "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": {"repeat": "x", "times": 256}, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "bad", "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "  x  ", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "bad", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "  x  ", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "bad", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": "  x  "}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": "bad"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": "d", "unknownKey": "x"}}
+    ],
+    "refused": [
+            {"arguments": {"connection": "c", "table": {"repeat": "x", "times": 256}, "schema": "s", "database": "d"}},
+            {"arguments": {"connection": "c", "table": "t", "schema": {"repeat": "x", "times": 256}, "database": "d"}},
+            {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": {"repeat": "x", "times": 256}}},
+      {},
+      {"arguments": null},
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true},
+      {"arguments": {"table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": null, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 0, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 1.5, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "", "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": [], "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": {}, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": true, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": 70000, "table": "t", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": null, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": 0, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": 1.5, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "", "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": [], "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": {}, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": true, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": 70000, "schema": "s", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": null, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": 0, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": 1.5, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "", "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": [], "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": {}, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": true, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": 70000, "database": "d"}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": null}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": 0}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": 1.5}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": ""}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": []}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": {}}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": true}},
+      {"arguments": {"connection": "c", "table": "t", "schema": "s", "database": 70000}}
+    ]
+  },
+  "run_query": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Connection id, or its exact name."
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One SQL statement."
+        },
+        "database": {
+          "description": "Database on the connection. Defaults to the connection database.",
+          "type": "string",
+          "minLength": 1
+        },
+        "max_rows": {
+          "description": "Row limit, default 200, maximum 1000.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "write": {
+          "description": "Set true to run a write. Needs write access on the connection.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "connection",
+        "sql"
+      ]
+    },
+    "accepted": [
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "  x  ", "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": {"repeat": "x", "times": 256}, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "bad", "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "  x  ", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": {"repeat": "x", "times": 256}, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "bad", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "  x  ", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "bad", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": false, "unknownKey": "x"}}
+    ],
+    "refused": [
+            {"arguments": {"connection": "c", "sql": "select 1", "database": {"repeat": "x", "times": 256}, "max_rows": 5, "write": false}},
+      {},
+      {"arguments": null},
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true},
+      {"arguments": {"sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": null, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": 0, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": 1.5, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "", "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": [], "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": {}, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": true, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": 70000, "sql": "select 1", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": null, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": 0, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": 1.5, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "", "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": [], "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": {}, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": true, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": 70000, "database": "d", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": null, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 0, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 1.5, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "", "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": [], "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": {}, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": true, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 70000, "max_rows": 5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": null, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 0, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 1.5, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": "", "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": "  x  ", "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": {"repeat": "x", "times": 256}, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": "bad", "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": [], "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": {}, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": true, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 70000, "write": false}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": null}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": 0}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": 1.5}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": ""}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": "  x  "}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": {"repeat": "x", "times": 256}}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": "bad"}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": []}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": {}}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "max_rows": 5, "write": 70000}}
+    ]
+  },
+  "explain": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Connection id, or its exact name."
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One read-only SQL statement."
+        },
+        "database": {
+          "description": "Database on the connection. Defaults to the connection database.",
+          "type": "string",
+          "minLength": 1
+        },
+        "analyze": {
+          "description": "Run the statement and report actual timings.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "connection",
+        "sql"
+      ]
+    },
+    "accepted": [
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "  x  ", "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": {"repeat": "x", "times": 256}, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "bad", "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "  x  ", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": {"repeat": "x", "times": 256}, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "bad", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "  x  ", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "bad", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d"}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": true, "unknownKey": "x"}}
+    ],
+    "refused": [
+            {"arguments": {"connection": "c", "sql": "select 1", "database": {"repeat": "x", "times": 256}, "analyze": true}},
+      {},
+      {"arguments": null},
+      {"arguments": "x"},
+      {"arguments": 1},
+      {"arguments": []},
+      {"arguments": true},
+      {"arguments": {"sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": null, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": 0, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": 1.5, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "", "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": [], "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": {}, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": true, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": 70000, "sql": "select 1", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": null, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": 0, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": 1.5, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "", "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": [], "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": {}, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": true, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": 70000, "database": "d", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": null, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 0, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 1.5, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "", "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": [], "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": {}, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": true, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": 70000, "analyze": true}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": null}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": 0}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": 1.5}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": ""}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": "  x  "}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": {"repeat": "x", "times": 256}}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": "bad"}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": []}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": {}}},
+      {"arguments": {"connection": "c", "sql": "select 1", "database": "d", "analyze": 70000}}
+    ]
+  }
+}

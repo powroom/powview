@@ -1,0 +1,50 @@
+[package]
+name = "powview-server"
+description = "HTTP server for pow/view."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "powview"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+powview-core = { path = "../powview-core" }
+reqwest.workspace = true
+rpassword.workspace = true
+rust-embed.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-width.workspace = true
+url.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+postgres-types.workspace = true
+# The tests write query strings.
+reqwest = { workspace = true, features = ["query"] }
