@@ -1971,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "powview-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "powview-server"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "chrono",
