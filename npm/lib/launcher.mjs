@@ -594,20 +594,25 @@ function waitForExit(child) {
 }
 
 /**
- * Runs a child that shares this terminal and resolves with its exit code. SIGINT and SIGTERM are
- * passed on to the child, so the program can clean up before it ends. The listeners are removed
- * when the child has ended, which gives back the default handling of those signals.
+ * Starts a child that shares this terminal and resolves with its exit code. SIGINT and SIGTERM are
+ * passed on to the child, so the program can clean up before it ends. The listeners are there before
+ * the child starts: a signal in between would end the launcher and leave the child running. They are
+ * removed when the child has ended, which gives back the default handling of those signals.
  */
-function superviseChild(child) {
+async function superviseChild(command, args, env) {
+  let child
   const forwards = ['SIGINT', 'SIGTERM'].map((signal) => {
+    // Runs from the event loop, so the child below has been started by then.
     const forward = () => child.kill(signal)
     process.on(signal, forward)
     return [signal, forward]
   })
-  return waitForExit(child).then((code) => {
+  try {
+    child = spawn(command, args, { stdio: 'inherit', env, windowsHide: true })
+    return await waitForExit(child)
+  } finally {
     for (const [signal, forward] of forwards) process.off(signal, forward)
-    return code
-  })
+  }
 }
 
 /** Opens the browser. A missing opener is not an error: the URL is printed anyway. */
@@ -642,9 +647,8 @@ async function serve(binary, settings, platform, version) {
   // Started now and read after the server is up, so the check never delays the start.
   const latestCheck = latestRegistryVersion({ env: process.env })
   const { command, args, env } = serveCommand({ binary, settings })
-  const child = spawn(command, args, { stdio: 'inherit', env, windowsHide: true })
   let gone = false
-  const exited = superviseChild(child).then((code) => {
+  const exited = superviseChild(command, args, env).then((code) => {
     gone = true
     return code
   })
@@ -668,9 +672,8 @@ async function serve(binary, settings, platform, version) {
 }
 
 function runCli(binary, args, dataDir) {
-  const command = cliCommand({ binary, args, dataDir })
-  const child = spawn(command.command, command.args, { stdio: 'inherit', env: command.env, windowsHide: true })
-  return superviseChild(child)
+  const { command, args: commandArgs, env } = cliCommand({ binary, args, dataDir })
+  return superviseChild(command, commandArgs, env)
 }
 
 function statIsFile(file) {

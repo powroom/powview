@@ -24,13 +24,13 @@ third between two runs.
 | --------------------- | ---------------------------------------------------------------------------- |
 | Release binary        | **23,726,576 B** (22.6 MiB), Linux x86-64, runs with glibc 2.28 or newer     |
 | Docker image          | **97.0 MB** on disk, 23.1 MB to download                                     |
-| npm package           | **48,024 B** in 6 files (16.0 kB packed). The first run downloads the binary |
+| npm package           | **48,191 B** in 6 files (16.1 kB packed). The first run downloads the binary |
 | Memory of a container | 4.1 MiB after the start (`docker stats`)                                     |
 | `Cargo.lock` packages | 378                                                                          |
 | npm dependencies      | 19 at run time, 14 for development                                           |
-| TypeScript in `src/`  | 44,582 lines in 253 files, tests included                                    |
-| Rust in `crates/`     | 96,704 lines in 274 files, 36,003 of them in `tests/`                        |
-| Tests                 | 939 Bun, 1,269 Rust                                                          |
+| TypeScript in `src/`  | 44,596 lines in 253 files, tests included                                    |
+| Rust in `crates/`     | 96,711 lines in 274 files, 36,010 of them in `tests/`                        |
+| Tests                 | 940 Bun, 1,269 Rust                                                          |
 
 The binary holds the server, the CLI and the client with its `.br` and `.gz`
 copies. The Docker image adds the PostgreSQL 19 client programs to
