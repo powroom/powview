@@ -28,7 +28,7 @@ third between two runs.
 | Memory of a container | 4.1 MiB after the start (`docker stats`)                                     |
 | `Cargo.lock` packages | 378                                                                          |
 | npm dependencies      | 19 at run time, 14 for development                                           |
-| TypeScript in `src/`  | 44,470 lines in 252 files, tests included                                    |
+| TypeScript in `src/`  | 44,582 lines in 253 files, tests included                                    |
 | Rust in `crates/`     | 96,704 lines in 274 files, 36,003 of them in `tests/`                        |
 | Tests                 | 939 Bun, 1,269 Rust                                                          |
 

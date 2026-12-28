@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { Box, EmptyLine } from '@/components/app/ai-access-activity'
 import { SCOPE_BADGE } from '@/components/app/ai-access-labels'
+import { OverflowList } from '@/components/app/overflow'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -84,8 +85,8 @@ function TokensTable({ onRevoke }: { onRevoke: (token: ApiTokenInfo) => void }) 
             const badge = SCOPE_BADGE[t.scope]
             const conns =
               t.connections === 'all'
-                ? 'All connections'
-                : t.connections.map((id) => names.get(id) ?? 'Removed connection').join(', ')
+                ? ['All connections']
+                : t.connections.map((id) => names.get(id) ?? 'Removed connection')
             const expiry = expiryStatus(t.expiresAt)
             return (
               <TableRow key={t.id}>
@@ -100,8 +101,8 @@ function TokensTable({ onRevoke }: { onRevoke: (token: ApiTokenInfo) => void }) 
                 <TableCell>
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                 </TableCell>
-                <TableCell className="max-w-[12rem] truncate" title={conns}>
-                  {conns}
+                <TableCell className="max-w-[12rem]">
+                  <OverflowList items={conns} noun="connections" owner={t.name} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   {expiry.expired ? (
