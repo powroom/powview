@@ -1,6 +1,6 @@
 # Shortcuts
 
-Every keyboard shortcut in pow/view. `Mod` means `Ctrl` on Windows and Linux, or `⌘` on macOS. Press `?` in the app to see a shorter list, with a search box.
+Every keyboard shortcut in pow/view. `Mod` means `Ctrl` on Windows and Linux, or `⌘` on macOS. Press `?` in the app to open the same list with a search box.
 
 ## General
 
@@ -43,7 +43,7 @@ Every keyboard shortcut in pow/view. `Mod` means `Ctrl` on Windows and Linux, or
 | `Mod + A`               | Select all rows                                                                                       |
 | `Alt + Shift + N`       | Add a row                                                                                             |
 | `Alt + Shift + D`       | Duplicate the row                                                                                     |
-| `Mod + Delete`          | Delete the row, or the selected rows                                                                  |
+| `Mod + Delete`          | Delete the row, or the selected rows (`Mod + Backspace` works too)                                    |
 | `Mod + Z`               | Undo                                                                                                  |
 | `Mod + Shift + Z`       | Redo (`Mod + Y` also works)                                                                           |
 | `Mod + S`               | Save table changes                                                                                    |
