@@ -8,12 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { toastManager } from '@/components/ui/toast'
-import { changePasswordFn, signOutFn } from '@/api/account.functions'
+import { changePassword, signOut } from '@/api/account'
+import { isShortPassword, MIN_PASSWORD_LENGTH } from '@/lib/password'
 import { authStateQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { FormError } from './auth-card'
-
-const MIN_PASSWORD = 8
 
 function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
@@ -33,8 +32,8 @@ export function AccountSettings() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const changePassword = useMutation({
-    mutationFn: () => changePasswordFn({ data: { current, next } }),
+  const changing = useMutation({
+    mutationFn: () => changePassword({ current, next }),
     onSuccess: () => {
       setCurrent('')
       setNext('')
@@ -49,8 +48,8 @@ export function AccountSettings() {
     onError: (err) => setError(err.message),
   })
 
-  const signOut = useMutation({
-    mutationFn: () => signOutFn(),
+  const signingOut = useMutation({
+    mutationFn: () => signOut(),
     onSuccess: async () => {
       // Forget everything fetched while signed in, then show the sign-in page.
       queryClient.clear()
@@ -76,10 +75,10 @@ export function AccountSettings() {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!current) return setError('Enter your current password.')
-    if (next.length < MIN_PASSWORD) return setError(`Use at least ${MIN_PASSWORD} characters for the new password.`)
+    if (isShortPassword(next)) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for the new password.`)
     if (next !== confirm) return setError('The two new passwords do not match.')
     setError(null)
-    changePassword.mutate()
+    changing.mutate()
   }
 
   return (
@@ -93,7 +92,7 @@ export function AccountSettings() {
             <div className="text-muted-foreground text-xs">Signed in as</div>
             <div className="truncate font-medium">{auth.username}</div>
           </div>
-          <Button loading={signOut.isPending} onClick={() => signOut.mutate()} variant="outline">
+          <Button loading={signingOut.isPending} onClick={() => signingOut.mutate()} variant="outline">
             <LogOutIcon aria-hidden="true" />
             Sign out
           </Button>
@@ -125,7 +124,7 @@ export function AccountSettings() {
                 type="password"
                 value={next}
               />
-              <FieldDescription>At least {MIN_PASSWORD} characters.</FieldDescription>
+              <FieldDescription>At least {MIN_PASSWORD_LENGTH} characters.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="account-confirm">Confirm new password</FieldLabel>
@@ -140,7 +139,7 @@ export function AccountSettings() {
           </div>
           <FormError message={error} />
           <div>
-            <Button loading={changePassword.isPending} type="submit" variant="outline">
+            <Button loading={changing.isPending} type="submit" variant="outline">
               Change password
             </Button>
           </div>

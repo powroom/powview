@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pow/view</title>
+    <meta name="description" content="A simple, modern PostgreSQL explorer" />
+    <!-- Applies the saved theme before the first paint. The key and the rules are those of src/lib/theme.ts;
+         src/lib/theme.test.ts runs this script to check that they agree. -->
+    <script>
+      ;(() => {
+        let saved = null
+        try {
+          saved = localStorage.getItem('dbx-theme')
+        } catch {
+          // Storage is blocked: the system theme applies, as in src/lib/theme.ts.
+        }
+        const theme = saved === 'light' || saved === 'dark' ? saved : 'system'
+        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+      })()
+    </script>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23262626'/%3E%3Cellipse cx='16' cy='10' rx='8' ry='3.2' fill='none' stroke='%23fafafa' stroke-width='2'/%3E%3Cpath d='M8 10v12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V10M8 16c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2' fill='none' stroke='%23fafafa' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <!-- Every page asks for this first (src/routes/__root.tsx). Here the request does not wait for the script. -->
+    <link rel="preload" href="/api/session" as="fetch" crossorigin="anonymous" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body class="relative">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

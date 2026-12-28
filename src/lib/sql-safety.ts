@@ -1,6 +1,6 @@
 // Decides whether a SQL script can change data or structure, and whether it is destructive.
 // Best effort on purpose: anything it does not understand counts as a change.
-import { lineCommentEnd, splitStatements } from './sql'
+import { asciiLowerCase, sqlTokens, splitStatements } from './sql'
 
 interface SqlSafety {
   /** at least one statement may change data or structure (or could not be understood) */
@@ -71,112 +71,25 @@ const NOT_A_WRITE_BEFORE = new Set(['do', 'for', 'key', 'on'])
 const MAX_NESTING = 4
 
 /**
- * Tokens of one statement. Comments, strings, quoted identifiers and dollar-quoted bodies are skipped.
- * `ok` is false when a comment, string, identifier or dollar quote is never closed.
+ * Words and parentheses of a script, with the parenthesis depth. Strings, quoted identifiers,
+ * dollar-quoted bodies and comments are not in the list. `ok` is false when a comment, string,
+ * identifier or dollar quote is never closed.
  */
 function lex(sql: string): { tokens: Token[]; ok: boolean } {
   const tokens: Token[] = []
-  const n = sql.length
   let depth = 0
   let ok = true
-  let i = 0
-  while (i < n) {
-    const ch = sql[i]!
-    const next = sql[i + 1]
-
-    if (ch === '-' && next === '-') {
-      i = lineCommentEnd(sql, i)
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      let level = 1
-      i += 2
-      while (i < n && level > 0) {
-        if (sql[i] === '/' && sql[i + 1] === '*') {
-          level++
-          i += 2
-        } else if (sql[i] === '*' && sql[i + 1] === '/') {
-          level--
-          i += 2
-        } else i++
-      }
-      if (level > 0) ok = false
-      continue
-    }
-    if (/\s/.test(ch)) {
-      i++
-      continue
-    }
-    if (ch === "'") {
-      const escape = i > 0 && /[eE]/.test(sql[i - 1]!) && !/[\w$]/.test(sql[i - 2] ?? ' ')
-      i++
-      let closed = false
-      while (i < n) {
-        if (escape && sql[i] === '\\') {
-          i += 2
-          continue
-        }
-        if (sql[i] === "'") {
-          if (sql[i + 1] === "'") {
-            i += 2
-            continue
-          }
-          i++
-          closed = true
-          break
-        }
-        i++
-      }
-      if (!closed) ok = false
-      continue
-    }
-    if (ch === '"') {
-      i++
-      let closed = false
-      while (i < n) {
-        if (sql[i] === '"') {
-          if (sql[i + 1] === '"') {
-            i += 2
-            continue
-          }
-          i++
-          closed = true
-          break
-        }
-        i++
-      }
-      if (!closed) ok = false
-      continue
-    }
-    if (ch === '$' && !/[\w$]/.test(sql[i - 1] ?? ' ')) {
-      const m = /^\$([A-Za-z_\u0080-￿][\w\u0080-￿]*)?\$/.exec(sql.slice(i, i + 128))
-      if (m) {
-        const close = sql.indexOf(m[0], i + m[0].length)
-        if (close === -1) ok = false
-        i = close === -1 ? n : close + m[0].length
-        continue
-      }
-    }
-    if (ch === '(') {
-      tokens.push({ kind: 'open', text: '(', depth, start: i })
+  for (const token of sqlTokens(sql)) {
+    if (token.kind === 'unclosed') ok = false
+    else if (token.kind === 'open') {
+      tokens.push({ kind: 'open', text: '(', depth, start: token.from })
       depth++
-      i++
-      continue
-    }
-    if (ch === ')') {
+    } else if (token.kind === 'close') {
       depth = Math.max(0, depth - 1)
-      tokens.push({ kind: 'close', text: ')', depth, start: i })
-      i++
-      continue
+      tokens.push({ kind: 'close', text: ')', depth, start: token.from })
+    } else if (token.kind === 'word') {
+      tokens.push({ kind: 'word', text: asciiLowerCase(sql.slice(token.from, token.to)), depth, start: token.from })
     }
-    if (/[A-Za-z_\u0080-￿]/.test(ch)) {
-      let j = i + 1
-      while (j < n && /[\w$\u0080-￿]/.test(sql[j]!)) j++
-      tokens.push({ kind: 'word', text: sql.slice(i, j).toLowerCase(), depth, start: i })
-      i = j
-      continue
-    }
-    i++
   }
   return { tokens, ok }
 }

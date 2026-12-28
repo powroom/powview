@@ -1,6 +1,9 @@
 import { create, persist } from '@/lib/create-store'
 import type { RelationKind } from './types'
 
+/** The choices for the rows per page, in the settings and under the grid. */
+export const PAGE_SIZES = [50, 100, 250, 500, 1000]
+
 export interface SqlTab {
   id: string
   name: string

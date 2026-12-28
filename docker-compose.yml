@@ -19,7 +19,7 @@ services:
     container_name: powview
     restart: unless-stopped
     ports:
-      # only reachable from this machine; sign in at first start (see README, section Login)
+      # only reachable from this machine; sign in at first start (see README, section First login)
       - '127.0.0.1:3333:3333'
     environment:
       # connections created on the very first start (one per line: "Name=postgresql://…")

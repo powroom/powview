@@ -10,7 +10,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { isDefaultMarker } from '@/components/grid/types'
+import { isDefaultMarker, toCell } from '@/components/grid/types'
 import {
   ArrayField,
   BooleanField,
@@ -40,10 +40,12 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { shortcut } from '@/hooks/use-hotkey'
-import { rowToObject } from '@/lib/export'
+import { rowToJson } from '@/lib/export'
 import { copyWithAnchoredToast } from '@/components/app/copy-feedback'
 import { CopyButton } from '@/components/app/copy-button'
+import { parseBoolean } from '@/lib/boolean-text'
 import { cellToText } from '@/lib/format'
+import { formatJson, sameJson } from '@/lib/json-text'
 import { isZoned, toLocalTimestamptz } from '@/lib/time'
 import { validateValue } from '@/lib/validate'
 import type { Cell } from '@/lib/types'
@@ -194,18 +196,7 @@ export function RowDrawer({
         <CopyButton
           label="Copy JSON"
           size="sm"
-          text={
-            shownRow
-              ? JSON.stringify(
-                  rowToObject(
-                    shown.columns,
-                    shownRow.values.map((v) => (v === undefined || isDefaultMarker(v) ? null : v)) as Cell[],
-                  ),
-                  null,
-                  2,
-                )
-              : ''
-          }
+          text={shownRow ? rowToJson(shown.columns, shownRow.values.map(toCell)) : ''}
           variant="ghost"
         >
           Copy JSON
@@ -485,8 +476,9 @@ function ValueEditor({
 }) {
   // a timestamptz shown in local time in the grid is shown (and edited) in local time here too
   const localTime = column.kind === 'timestamp' && column.timeDisplay?.timeZone === 'local' && isZoned(column.typeName)
+  // JSON text that is not valid is shown as typed; the validator reports it
   const pretty =
-    column.kind === 'json' ? prettyJson(text) : localTime && text ? (toLocalTimestamptz(text) ?? text) : text
+    column.kind === 'json' ? (formatJson(text) ?? text) : localTime && text ? (toLocalTimestamptz(text) ?? text) : text
   const [local, setLocal] = useState(pretty)
   const [prevPretty, setPrevPretty] = useState(pretty)
   if (pretty !== prevPretty) {
@@ -530,7 +522,7 @@ function ValueEditor({
         onChange={onChange}
         defaultChoice={column.defaultValue === 'true' ? true : column.defaultValue === 'false' ? false : undefined}
         placeholder={isDefault ? placeholder : undefined}
-        value={isNull ? null : isDefault ? undefined : text === 'true' || text === 't'}
+        value={isNull ? null : isDefault ? undefined : (parseBoolean(text) ?? undefined)}
       />
     )
   } else if (column.kind === 'enum' && column.enumValues?.length) {
@@ -641,21 +633,4 @@ function describeDefault(expr: string): string {
   if (expr === 'identity' || expr.startsWith('nextval(')) return 'Auto-generated'
   const literal = /^'((?:[^']|'')*)'::[\w\s."[\]]+$/.exec(expr)
   return `Default: ${literal ? literal[1]!.replace(/''/g, "'") : expr}`
-}
-
-function prettyJson(text: string): string {
-  if (!text) return text
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2)
-  } catch {
-    return text
-  }
-}
-
-function sameJson(a: string, b: string): boolean {
-  try {
-    return JSON.stringify(JSON.parse(a)) === JSON.stringify(JSON.parse(b))
-  } catch {
-    return false
-  }
 }

@@ -44,7 +44,7 @@ export function getRowRange({
 
 /**
  * Row elements a viewport needs. At most ceil(v) + 1 rows overlap a viewport of v rows, so
- * ceil(v) + 2 + 2 * overscan slots always hold the visible rows with `overscan` rows to spare on each side.
+ * ceil(v) + 1 + 2 * overscan slots always hold the visible rows with `overscan` rows to spare on each side.
  */
 export function getSlotCount({
   viewportHeight,
@@ -56,7 +56,7 @@ export function getSlotCount({
   overscan: number
 }): number {
   if (rowHeight <= 0) return 1
-  return Math.max(1, Math.ceil(viewportHeight / rowHeight) + 2 + 2 * overscan)
+  return Math.max(1, Math.ceil(viewportHeight / rowHeight) + 1 + 2 * overscan)
 }
 
 /**

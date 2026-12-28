@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import { getRowRange, getRowWindow, getScrollTarget, getSlotCount, slotOf, type RowRange } from '../lib/virtual-range'
+import { getRowRange, getRowWindow, getScrollTarget, getSlotCount, slotOf, type RowRange } from '@/lib/virtual-range'
 
 interface RowVirtualizerOptions {
   count: number
@@ -17,7 +17,7 @@ interface RowVirtualizerOptions {
   paddingStart: number
 }
 
-/** viewport height assumed before the scroll element is measured (SSR, first render) */
+/** viewport height assumed until the scroll element is measured, after the first render */
 const FALLBACK_VIEWPORT = 800
 
 /** what the scroll position decides: the rows in view (unclamped) and how many row elements to keep */

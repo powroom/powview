@@ -15,7 +15,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cancelSqlFn, executeSqlFn, explainSqlFn } from '@/api/explorer.functions'
+import { cancelSql, executeSql, explainSql } from '@/api/explorer'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Input } from '@/components/ui/input'
@@ -28,6 +28,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
+import { useIdleWarmup } from '@/hooks/use-idle-warmup'
 import { isMac, shortcut, useHotkey } from '@/hooks/use-hotkey'
 import { formatDuration, timeAgo } from '@/lib/format'
 import { useProductionGuard } from '@/lib/production-guard'
@@ -37,7 +38,7 @@ import { ensureWorkspace, useAppStore } from '@/lib/store'
 import type { SqlTab, SqlWorkspace as SqlWorkspaceState } from '@/lib/store'
 import type { ExecuteResult, ExplainResult, SavedQuery } from '@/lib/types'
 import { classifySql } from '@/lib/sql-safety'
-import { cn } from '@/lib/utils'
+import { cn, randomId } from '@/lib/utils'
 import { SqlEditor } from './codemirror'
 import type { SqlEditorHandle } from './codemirror'
 import { ResultsPanel } from './results-panel'
@@ -49,22 +50,14 @@ import { SavedQueriesPopover } from './saved-queries-popover'
 const loadSqlFormatter = () => import('sql-formatter')
 type SqlFormat = Awaited<ReturnType<typeof loadSqlFormatter>>['format']
 
+/** The idle warm-up of the formatter. A failure is harmless: Format retries the import and reports the error then. */
+function warmSqlFormatter(): void {
+  loadSqlFormatter().catch(() => {
+    // Format loads it again, and then the error is shown
+  })
+}
+
 const ROW_LIMITS = [100, 500, 1000, 5000, 20000]
-const READ_ONLY_COMMANDS = new Set([
-  'SELECT',
-  'SHOW',
-  'EXPLAIN',
-  'VALUES',
-  'TABLE',
-  'WITH',
-  'FETCH',
-  'BEGIN',
-  'COMMIT',
-  'ROLLBACK',
-  'SET',
-  'RESET',
-  'DISCARD',
-])
 
 export function SqlWorkspace({ connectionId, database }: { connectionId: string; database: string }) {
   const workspace = useAppStore((s) => s.sql[connectionId])
@@ -107,12 +100,13 @@ function SqlWorkspaceInner({
   }
   const schema = useMemo(() => {
     if (!completion) return undefined
-    const ns: Record<string, Record<string, string[]>> = {}
+    const bySchema = new Map<string, [table: string, columns: string[]][]>()
     for (const t of completion.tables) {
-      ns[t.schema] = ns[t.schema] ?? {}
-      ns[t.schema]![t.name] = t.columns
+      const tables = bySchema.get(t.schema)
+      if (tables) tables.push([t.name, t.columns])
+      else bySchema.set(t.schema, [[t.name, t.columns]])
     }
-    return ns
+    return Object.fromEntries([...bySchema].map(([name, tables]) => [name, Object.fromEntries(tables)]))
   }, [completion])
 
   // 'explain' shows the plan only; 'analyze' runs the query inside a transaction that is rolled back
@@ -164,7 +158,7 @@ function SqlWorkspaceInner({
       })
       if (!ok) return
     }
-    const executionId = crypto.randomUUID()
+    const executionId = randomId()
     editor.showError(null)
     // the previous result stays on screen until the new one arrives (see ResultsPanel)
     setRuns((r) => ({
@@ -183,7 +177,7 @@ function SqlWorkspaceInner({
             from: offset + result.error.position,
             to: offset + result.error.position + Math.max(1, token.length),
           })
-        } else if (result.error.statementIndex >= 0) {
+        } else if (result.error.statementIndex !== null) {
           editor.showError({ from: offset + result.error.from, to: offset + result.error.to })
         }
       }
@@ -199,17 +193,15 @@ function SqlWorkspaceInner({
           rows,
           error: result.error?.message,
         })
-        const changedSomething = result.results.some((s) => s.command && !READ_ONLY_COMMANDS.has(s.command))
-        if (changedSomething) {
+        if (safety.changes && result.results.length > 0) {
           void queryClient.invalidateQueries({ queryKey: keys.db(connectionId, database) })
         }
       }
     }
     // a closure, so the request choice stays out of the try block (see showResult)
     const send = (): Promise<ExecuteResult | ExplainResult> => {
-      if (isExplain)
-        return explainSqlFn({ data: { connectionId, database, sql: text, analyze: mode === 'analyze', executionId } })
-      return executeSqlFn({ data: { connectionId, database, sql: text, maxRows, executionId } })
+      if (isExplain) return explainSql({ connectionId, database, sql: text, analyze: mode === 'analyze', executionId })
+      return executeSql({ connectionId, database, sql: text, maxRows, executionId })
     }
     try {
       showResult(await send())
@@ -224,7 +216,7 @@ function SqlWorkspaceInner({
     const executionId = runs[active.id]?.executionId
     if (!executionId) return
     try {
-      await cancelSqlFn({ data: { executionId } })
+      await cancelSql({ executionId })
     } catch (err) {
       toastManager.add({ type: 'error', title: 'Could not cancel', description: (err as Error).message })
     }
@@ -232,19 +224,7 @@ function SqlWorkspaceInner({
 
   // sql-formatter is large, so it is loaded when first needed. Once the page is idle it is
   // fetched in the background, so the first Format is instant.
-  useEffect(() => {
-    const warm = () => {
-      loadSqlFormatter().catch(() => {
-        // a failed warm-up is harmless: Format retries the import and reports the error then
-      })
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm)
-      return () => window.cancelIdleCallback(id)
-    }
-    const timer = window.setTimeout(warm, 1000)
-    return () => window.clearTimeout(timer)
-  }, [])
+  useIdleWarmup(warmSqlFormatter, 1000)
 
   const format = async () => {
     const tabId = active.id

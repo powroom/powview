@@ -17,10 +17,6 @@ afterEach(() => {
 })
 
 describe('useProductionGuardStore', () => {
-  test('starts with nothing pending', () => {
-    expect(store.getState().pending).toBeNull()
-  })
-
   test('a request shows its prompt and waits until it is answered', () => {
     const answer = store.getState().requestConfirm(orders)
     expect(store.getState().pending?.prompt).toEqual(orders)

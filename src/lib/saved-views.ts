@@ -1,11 +1,11 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  createSavedViewFn,
-  deleteSavedViewFn,
-  listSavedViewsForDatabaseFn,
-  listSavedViewsFn,
-  updateSavedViewFn,
-} from '@/api/saved-views.functions'
+  createSavedView,
+  deleteSavedView,
+  listSavedViewsForDatabase,
+  listSavedViews,
+  updateSavedView,
+} from '@/api/saved-views'
 import type { TableSearch } from '@/components/table/table-data'
 import type { SavedViewState } from '@/lib/types'
 
@@ -15,7 +15,7 @@ const ROOT = 'saved-views' as const
 export const savedViewsQuery = (connectionId: string, database: string, schema: string, table: string) =>
   queryOptions({
     queryKey: [ROOT, connectionId, database, schema, table] as const,
-    queryFn: () => listSavedViewsFn({ data: { connectionId, database, schema, table } }),
+    queryFn: () => listSavedViews({ connectionId, database, schema, table }),
     staleTime: 30_000,
   })
 
@@ -23,7 +23,7 @@ export const savedViewsQuery = (connectionId: string, database: string, schema: 
 export const databaseSavedViewsQuery = (connectionId: string, database: string) =>
   queryOptions({
     queryKey: [ROOT, connectionId, database] as const,
-    queryFn: () => listSavedViewsForDatabaseFn({ data: { connectionId, database } }),
+    queryFn: () => listSavedViewsForDatabase({ connectionId, database }),
     staleTime: 30_000,
   })
 
@@ -40,7 +40,7 @@ export interface SavedViewTarget {
   table: string
 }
 
-export interface SavedViewInput extends SavedViewTarget {
+interface SavedViewInput extends SavedViewTarget {
   name: string
   state: SavedViewState
 }
@@ -48,7 +48,7 @@ export interface SavedViewInput extends SavedViewTarget {
 export function useCreateSavedView() {
   const invalidate = useInvalidateViews()
   return useMutation({
-    mutationFn: (input: SavedViewInput) => createSavedViewFn({ data: input }),
+    mutationFn: (input: SavedViewInput) => createSavedView(input),
     onSuccess: () => invalidate(),
   })
 }
@@ -56,8 +56,7 @@ export function useCreateSavedView() {
 export function useUpdateSavedView() {
   const invalidate = useInvalidateViews()
   return useMutation({
-    mutationFn: (input: { id: string; patch: { name?: string; state?: SavedViewState } }) =>
-      updateSavedViewFn({ data: input }),
+    mutationFn: (input: { id: string; patch: { name?: string; state?: SavedViewState } }) => updateSavedView(input),
     onSuccess: () => invalidate(),
   })
 }
@@ -65,7 +64,7 @@ export function useUpdateSavedView() {
 export function useDeleteSavedView() {
   const invalidate = useInvalidateViews()
   return useMutation({
-    mutationFn: (id: string) => deleteSavedViewFn({ data: { id } }),
+    mutationFn: (id: string) => deleteSavedView(id),
     onSuccess: () => invalidate(),
   })
 }

@@ -4,9 +4,43 @@
  */
 import type { ReactNode } from 'react'
 import { Label } from '@/components/ui/label'
+import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/ui/number-field'
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+
+/**
+ * A whole number, such as a connection limit or an OID. Base UI rounds what was typed when the field
+ * loses focus, so a fraction is never sent as the final value.
+ */
+export function WholeNumberField({
+  value,
+  onChange,
+  min,
+  placeholder,
+  disabled = false,
+}: {
+  value: number | null
+  onChange: (value: number | null) => void
+  min: number
+  placeholder: string
+  disabled?: boolean
+}) {
+  return (
+    <NumberField
+      disabled={disabled}
+      format={{ maximumFractionDigits: 0 }}
+      min={min}
+      onValueChange={onChange}
+      size="sm"
+      value={value}
+    >
+      <NumberFieldGroup>
+        <NumberFieldInput placeholder={placeholder} />
+      </NumberFieldGroup>
+    </NumberField>
+  )
+}
 
 /** Section title, with a short muted summary of the values that are set. */
 export function SectionTitle({ title, summary }: { title: string; summary?: string }) {

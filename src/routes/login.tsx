@@ -6,7 +6,7 @@ import { AuthCard, FormError } from '@/components/app/auth-card'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { signInFn } from '@/api/session.functions'
+import { signIn } from '@/api/session'
 import { safeRedirect, validateRedirectSearch } from '@/lib/redirect'
 
 export const Route = createFileRoute('/login')({
@@ -24,7 +24,7 @@ function LoginPage() {
   const [error, setError] = useState<string | null>(null)
 
   const login = useMutation({
-    mutationFn: () => signInFn({ data: { username: username.trim(), password } }),
+    mutationFn: () => signIn({ username: username.trim(), password }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['auth'] })
       router.history.push(safeRedirect(redirect))

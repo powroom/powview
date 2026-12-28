@@ -2,21 +2,16 @@
  * Edit sheet for one database (name, owner, comment, connection limit, connections, settings),
  * and the delete dialog it opens. Each change shows the SQL it will run before it runs.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDownIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
-import { alterDatabaseFn, dropDatabaseFn } from '@/api/explorer.functions'
-import {
-  adminResultFailure,
-  DatabaseSettingsEditor,
-  FailureAlert,
-  type Failure,
-  settingRowProblems,
-  type SettingRow,
-} from '@/components/app/database-form-parts'
+import { alterDatabase, dropDatabase } from '@/api/explorer'
+import { AlertPanel } from '@/components/app/alert-panel'
+import { DatabaseSettingsEditor, FailureAlert, type SettingRow } from '@/components/app/database-form-parts'
+import { WholeNumberField } from '@/components/app/form-parts'
+import { Problem } from '@/components/app/problem'
 import { SqlCodeView } from '@/components/sql/codemirror'
-import { Problem } from '@/components/table/schema-editor'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -31,7 +26,6 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@/components/
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/ui/number-field'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Sheet,
@@ -47,12 +41,14 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
+import { usePlannedChange } from '@/hooks/use-planned-change'
 import { useRetained } from '@/hooks/use-retained'
-import { alterDatabaseSql, dropDatabaseSql, nameProblem } from '@/lib/ddl'
-import type { DatabaseDraft } from '@/lib/ddl'
+import { nameProblem } from '@/lib/ddl'
+import { editedText } from '@/lib/edited-text'
 import { useProductionGuard } from '@/lib/production-guard'
 import { keys, rolesQuery } from '@/lib/queries'
-import type { DatabaseInfo } from '@/lib/types'
+import type { DatabaseDraft, DatabaseInfo } from '@/lib/types'
+import { randomId } from '@/lib/utils'
 
 export function DatabaseSheet({
   connectionId,
@@ -102,6 +98,13 @@ export function DatabaseSheet({
   )
 }
 
+/** Why the database cannot be changed from here, or null. The connection and the owner come first. */
+function editIncomplete(readOnly: boolean, canManage: boolean, name: string): string | null {
+  if (readOnly) return 'This connection is read-only.'
+  if (!canManage) return 'You are not the owner of this database, so you cannot change it.'
+  return name.trim() ? null : 'Enter a name'
+}
+
 function DatabaseForm({
   connectionId,
   database,
@@ -123,102 +126,56 @@ function DatabaseForm({
   const queryClient = useQueryClient()
   const guard = useProductionGuard(connectionId, database.name)
   const { data: roles } = useQuery(rolesQuery(connectionId))
-  const save = useMutation({
-    mutationFn: (desired: Required<DatabaseDraft>) =>
-      alterDatabaseFn({ data: { connectionId, database: database.name, desired } }),
-  })
   const [name, setName] = useState(database.name)
+  // a name shows its problem once it was typed in, or after a try; never on blur
+  const [nameTouched, setNameTouched] = useState(false)
   const [owner, setOwner] = useState(database.owner)
   const [comment, setComment] = useState(database.comment ?? '')
   const [limit, setLimit] = useState<number | null>(database.connectionLimit)
   const [allowConnections, setAllowConnections] = useState(database.allowConnections)
   const [settings, setSettings] = useState<SettingRow[]>(() =>
-    database.settings.map((s) => ({ id: crypto.randomUUID(), name: s.name, value: s.value })),
+    database.settings.map((s) => ({ id: randomId(), name: s.name, value: s.value })),
   )
-  // a field shows its problem once it was typed in, or after a Save attempt; never on blur
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
-  const [attempted, setAttempted] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const isDefault = database.name === defaultDatabase
   const locked = readOnly || !database.canManage
-  const touch = (key: string) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)))
-  const shownFor = (key: string) => attempted || touched.has(key)
-
-  // every problem, keyed by field; the first one explains why Save is off
-  const issues = new Map<string, string>()
   const nameIssue = nameProblem(
     name,
     names.filter((n) => n !== database.name),
+    database.name,
   )
-  if (nameIssue) issues.set('name', nameIssue)
-  if (limit !== null && !Number.isInteger(limit)) issues.set('limit', 'Use a whole number')
-  const settingIssue = [...settingRowProblems(settings).values()][0]
-  if (settingIssue) issues.set('settings', settingIssue)
-  const firstIssue = [...issues.values()][0] ?? null
-
-  const desired: Required<DatabaseDraft> = {
-    name: name.trim(),
+  const desired: DatabaseDraft = {
+    name: editedText(database.name, name),
     owner,
-    comment: comment.trim() || null,
+    comment: editedText(database.comment ?? '', comment) || null,
     connectionLimit: limit,
     allowConnections,
     settings: settings.map((s) => ({ name: s.name.trim(), value: s.value })),
   }
-  const statements = firstIssue ? [] : alterDatabaseSql(database, desired)
-  const sql = firstIssue
-    ? '-- Fix the fields above first'
-    : statements.length > 0
-      ? `${statements.join(';\n')};`
-      : '-- No changes yet'
-  const blocked = locked ? null : (firstIssue ?? (statements.length === 0 ? 'No changes yet' : null))
+  const change = usePlannedChange({
+    incomplete: editIncomplete(readOnly, database.canManage, name),
+    key: ['alter-database', connectionId, database.name, desired],
+    plan: () => alterDatabase({ connectionId, database: database.name, desired, dryRun: true }),
+    run: () => alterDatabase({ connectionId, database: database.name, desired, dryRun: false }),
+    confirm: (sql) => guard({ action: 'Change a database', sql }),
+    // a partly applied change also changed the list
+    onAnswer: () => void queryClient.invalidateQueries({ queryKey: keys.databases(connectionId) }),
+    onDone: () => {
+      toastManager.add({ type: 'success', title: 'Database updated' })
+      onClose()
+      if (desired.name !== database.name && database.name === currentDatabase) {
+        void navigate({ to: '/c/$connId/$db/databases', params: { connId: connectionId, db: desired.name } })
+      }
+    },
+  })
 
+  const shownNameIssue = nameTouched || change.attempted ? nameIssue : null
   const roleNames = [...new Set([...(roles ?? []), database.owner])]
-  const failure: Failure | null = save.error
-    ? { title: 'Nothing was changed.', message: save.error.message, statement: null }
-    : save.data && !save.data.ok
-      ? adminResultFailure(save.data)
-      : null
-
-  const onSave = () => {
-    if (blocked) {
-      setAttempted(true)
-      return
-    }
-    void guard({ action: 'Change a database', sql }).then((ok) => {
-      if (!ok) return
-      save.mutate(desired, {
-        onSuccess: (result) => {
-          // a partly applied change also changed the list
-          void queryClient.invalidateQueries({ queryKey: keys.databases(connectionId) })
-          if (!result.ok) return
-          const newName = desired.name
-          toastManager.add({ type: 'success', title: 'Database updated' })
-          onClose()
-          if (newName !== database.name && database.name === currentDatabase) {
-            void navigate({ to: '/c/$connId/$db/databases', params: { connId: connectionId, db: newName } })
-          }
-        },
-      })
-    })
-  }
 
   return (
     <>
-      <form
-        className="contents"
-        // Enter in a field does not submit while Save is off, so it is caught here
-        onKeyDown={(e) => {
-          const field = e.target as HTMLElement
-          if (e.key !== 'Enter' || !blocked || e.nativeEvent.isComposing || field.tagName !== 'INPUT') return
-          e.preventDefault()
-          setAttempted(true)
-        }}
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSave()
-        }}
-      >
+      <form className="contents" {...change.formProps}>
         <SheetHeader>
           <SheetTitle className="truncate pe-8">{database.name}</SheetTitle>
           <SheetDescription className="truncate">
@@ -238,19 +195,19 @@ function DatabaseForm({
           <Field>
             <FieldLabel>Name</FieldLabel>
             <Input
-              aria-invalid={Boolean(shownFor('name') && nameIssue) || undefined}
+              aria-invalid={Boolean(shownNameIssue) || undefined}
               autoComplete="off"
               className="font-mono text-[13px]"
               disabled={locked || isDefault}
               onChange={(e) => {
                 setName(e.target.value)
-                touch('name')
+                setNameTouched(true)
               }}
               size="sm"
               spellCheck={false}
               value={name}
             />
-            <Problem>{shownFor('name') && nameIssue}</Problem>
+            <Problem>{shownNameIssue}</Problem>
             <FieldDescription>
               {isDefault
                 ? 'The connection uses this database, so it cannot be renamed.'
@@ -296,24 +253,7 @@ function DatabaseForm({
 
           <Field>
             <FieldLabel>Connection limit</FieldLabel>
-            <NumberField
-              disabled={locked}
-              min={0}
-              onValueChange={(v) => {
-                setLimit(v)
-                touch('limit')
-              }}
-              size="sm"
-              value={limit}
-            >
-              <NumberFieldGroup>
-                <NumberFieldInput
-                  aria-invalid={Boolean(shownFor('limit') && issues.get('limit')) || undefined}
-                  placeholder="No limit"
-                />
-              </NumberFieldGroup>
-            </NumberField>
-            <Problem>{shownFor('limit') && issues.get('limit')}</Problem>
+            <WholeNumberField disabled={locked} min={0} onChange={setLimit} placeholder="No limit" value={limit} />
             <FieldDescription>Most sessions that can connect at once. Empty means no limit.</FieldDescription>
           </Field>
 
@@ -352,7 +292,7 @@ function DatabaseForm({
             </CollapsibleTrigger>
             <CollapsiblePanel>
               <div className="pt-2">
-                <DatabaseSettingsEditor disabled={locked} onChange={setSettings} rows={settings} showAll={attempted} />
+                <DatabaseSettingsEditor disabled={locked} onChange={setSettings} rows={settings} />
               </div>
             </CollapsiblePanel>
           </Collapsible>
@@ -361,11 +301,12 @@ function DatabaseForm({
             <span className="text-muted-foreground text-xs">SQL that will run</span>
             {/* fixed height: the sheet keeps its size as the SQL changes, and the box scrolls */}
             <div className="h-40 shrink-0 overflow-hidden rounded-lg border bg-muted/30">
-              <SqlCodeView className="h-full" value={sql} />
+              <SqlCodeView className="h-full" value={change.sql} />
             </div>
           </div>
 
-          {failure && <FailureAlert failure={failure} />}
+          {change.failure && <FailureAlert failure={change.failure} />}
+          {change.attempted && <Problem>{change.blocked}</Problem>}
         </SheetPanel>
 
         <SheetFooter className="flex-row items-center justify-between sm:justify-between">
@@ -394,11 +335,11 @@ function DatabaseForm({
                 <SheetClose render={<Button variant="ghost" />}>Cancel</SheetClose>
                 <Tooltip>
                   <TooltipTrigger render={<span className="inline-flex" />}>
-                    <Button disabled={Boolean(blocked)} loading={save.isPending} type="submit">
+                    <Button disabled={Boolean(change.blocked)} loading={change.pending} type="submit">
                       Save changes
                     </Button>
                   </TooltipTrigger>
-                  {blocked && <TooltipPopup>{blocked}</TooltipPopup>}
+                  {change.blocked && <TooltipPopup>{change.blocked}</TooltipPopup>}
                 </Tooltip>
               </div>
             </>
@@ -444,98 +385,119 @@ function DeleteDatabaseDialog({
   onOpenChange: (open: boolean) => void
   onDeleted: () => void
 }) {
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const guard = useProductionGuard(connectionId, name)
-  const drop = useMutation({
-    mutationFn: (force: boolean) => dropDatabaseFn({ data: { connectionId, database: name, force } }),
-  })
-  const [typed, setTyped] = useState('')
-  const [force, setForce] = useState(false)
-  // each opening starts empty (see ConfirmDialog)
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setTyped('')
-      setForce(false)
-    }
-  }
-
-  const sql = dropDatabaseSql(name, force)
-  const failure: Failure | null = drop.error
-    ? { title: 'Nothing was changed.', message: drop.error.message, statement: null }
-    : drop.data && !drop.data.ok
-      ? adminResultFailure(drop.data)
-      : null
-
-  const onConfirm = () => {
-    if (typed !== name) return
-    void guard({ action: 'Delete a database', sql, destructive: true }).then((ok) => {
-      if (!ok) return
-      drop.mutate(force, {
-        onSuccess: (result) => {
-          void queryClient.invalidateQueries({ queryKey: keys.databases(connectionId) })
-          if (!result.ok) return
-          toastManager.add({ type: 'success', title: 'Database deleted', description: name })
-          onOpenChange(false)
-          onDeleted()
-          if (name === currentDatabase) {
-            void navigate({ to: '/c/$connId/$db', params: { connId: connectionId, db: fallbackDatabase } })
-          }
-        },
-      })
-    })
-  }
-
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
       <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{`Delete database ${name}?`}</AlertDialogTitle>
-          <AlertDialogDescription>
-            This removes the database and everything in it. It cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="flex flex-col gap-4 px-6 pb-4">
-          <Field>
-            <FieldLabel className="font-normal text-muted-foreground">
-              Type <span className="font-medium font-mono text-foreground">{name}</span> to confirm
-            </FieldLabel>
-            <Input
-              autoFocus
-              className="font-mono text-[13px]"
-              onChange={(e) => setTyped(e.target.value)}
-              spellCheck={false}
-              value={typed}
-            />
-          </Field>
-          <Label className="justify-between rounded-lg border px-3 py-2.5 font-normal">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="font-medium">Disconnect active sessions</span>
-              <span className="text-muted-foreground text-xs">
-                {sessions > 0
-                  ? `${sessions} ${sessions === 1 ? 'session is' : 'sessions are'} connected.`
-                  : 'Nobody is connected right now.'}
-              </span>
-            </span>
-            <Switch checked={force} onCheckedChange={(checked) => setForce(checked)} />
-          </Label>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-muted-foreground text-xs">SQL that will run</span>
-            <div className="h-20 shrink-0 overflow-hidden rounded-lg border bg-muted/30">
-              <SqlCodeView className="h-full" value={sql} />
-            </div>
-          </div>
-          {failure && <FailureAlert failure={failure} />}
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-          <Button disabled={typed !== name} loading={drop.isPending} onClick={onConfirm} variant="destructive">
-            Delete database
-          </Button>
-        </AlertDialogFooter>
+        <DeleteDatabaseForm
+          connectionId={connectionId}
+          currentDatabase={currentDatabase}
+          fallbackDatabase={fallbackDatabase}
+          name={name}
+          onDeleted={onDeleted}
+          onOpenChange={onOpenChange}
+          sessions={sessions}
+        />
       </AlertDialogPopup>
     </AlertDialog>
+  )
+}
+
+/** The body of the delete dialog. It mounts with the popup, so each opening starts empty. */
+function DeleteDatabaseForm({
+  connectionId,
+  name,
+  sessions,
+  currentDatabase,
+  fallbackDatabase,
+  onOpenChange,
+  onDeleted,
+}: {
+  connectionId: string
+  name: string
+  sessions: number
+  currentDatabase: string
+  fallbackDatabase: string
+  onOpenChange: (open: boolean) => void
+  onDeleted: () => void
+}) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const guard = useProductionGuard(connectionId, name)
+  const [typed, setTyped] = useState('')
+  const [force, setForce] = useState(false)
+  const change = usePlannedChange({
+    incomplete: null,
+    key: ['drop-database', connectionId, name, force],
+    plan: () => dropDatabase({ connectionId, database: name, force, dryRun: true }),
+    run: () => dropDatabase({ connectionId, database: name, force, dryRun: false }),
+    confirm: (sql) => guard({ action: 'Delete a database', sql, destructive: true }),
+    onAnswer: () => void queryClient.invalidateQueries({ queryKey: keys.databases(connectionId) }),
+    onDone: () => {
+      toastManager.add({ type: 'success', title: 'Database deleted', description: name })
+      onOpenChange(false)
+      onDeleted()
+      if (name === currentDatabase) {
+        void navigate({ to: '/c/$connId/$db', params: { connId: connectionId, db: fallbackDatabase } })
+      }
+    },
+  })
+
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{`Delete database ${name}?`}</AlertDialogTitle>
+        <AlertDialogDescription>
+          This removes the database and everything in it. It cannot be undone.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertPanel>
+        <Field>
+          <FieldLabel className="font-normal text-muted-foreground">
+            Type <span className="font-medium font-mono text-foreground">{name}</span> to confirm
+          </FieldLabel>
+          <Input
+            autoFocus
+            className="font-mono text-[13px]"
+            onChange={(e) => setTyped(e.target.value)}
+            spellCheck={false}
+            value={typed}
+          />
+        </Field>
+        <Label className="justify-between rounded-lg border px-3 py-2.5 font-normal">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-medium">Disconnect active sessions</span>
+            <span className="text-muted-foreground text-xs">
+              {sessions > 0
+                ? `${sessions} ${sessions === 1 ? 'session is' : 'sessions are'} connected.`
+                : 'Nobody is connected right now.'}
+            </span>
+          </span>
+          <Switch checked={force} onCheckedChange={(checked) => setForce(checked)} />
+        </Label>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-muted-foreground text-xs">SQL that will run</span>
+          <div className="h-20 shrink-0 overflow-hidden rounded-lg border bg-muted/30">
+            <SqlCodeView className="h-full" value={change.sql} />
+          </div>
+        </div>
+        {change.failure && <FailureAlert failure={change.failure} />}
+      </AlertPanel>
+      <AlertDialogFooter>
+        <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+        <Tooltip>
+          <TooltipTrigger render={<span className="inline-flex" />}>
+            <Button
+              disabled={typed !== name || Boolean(change.blocked)}
+              loading={change.pending}
+              onClick={change.submit}
+              variant="destructive"
+            >
+              Delete database
+            </Button>
+          </TooltipTrigger>
+          {change.blocked && <TooltipPopup>{change.blocked}</TooltipPopup>}
+        </Tooltip>
+      </AlertDialogFooter>
+    </>
   )
 }

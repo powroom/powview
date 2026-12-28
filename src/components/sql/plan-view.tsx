@@ -4,8 +4,8 @@ import { copyWithToast } from '@/components/app/copy-feedback'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
-import { formatDuration } from '@/lib/format'
-import { formatPlanNumber, parsePlan, suggestIndex } from '@/lib/explain'
+import { formatDuration, formatShortNumber } from '@/lib/format'
+import { parsePlan, suggestIndex } from '@/lib/explain'
 import type { KnownTable, ParsedPlan, PlanNode } from '@/lib/explain'
 import type { ExplainUnavailable } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ function unavailableLines(reason: PlanUnavailableReason, context: 'editor' | 'di
   const inDialog = context === 'dialog'
   switch (reason) {
     case 'not-explainable':
-      return ['Postgres can only explain SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES and TABLE statements.']
+      return ['Explain works for SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES, TABLE and WITH statements.']
     case 'needs-values':
       return [
         'Postgres stored this query with its values replaced by $1, $2, ..., and it cannot work out the steps without them.',
@@ -84,18 +84,18 @@ function NodeMetrics({ node, analyzed }: { node: PlanNode; analyzed: boolean }) 
       {analyzed ? (
         <span
           className="truncate text-end text-muted-foreground"
-          title={`${formatPlanNumber(node.actualRows ?? 0)} real rows, ${formatPlanNumber(node.estRows)} planned`}
+          title={`${formatShortNumber(node.actualRows ?? 0)} real rows, ${formatShortNumber(node.estRows)} planned`}
         >
           <span className={cn(estimateOff && 'font-medium text-warning-foreground')}>
-            {formatPlanNumber(node.actualRows ?? 0)}
+            {formatShortNumber(node.actualRows ?? 0)}
           </span>
-          {` / ${formatPlanNumber(node.estRows)}`}
+          {` / ${formatShortNumber(node.estRows)}`}
         </span>
       ) : (
-        <span className="truncate text-end text-muted-foreground">{formatPlanNumber(node.estRows)}</span>
+        <span className="truncate text-end text-muted-foreground">{formatShortNumber(node.estRows)}</span>
       )}
       <span className="truncate text-end">
-        {analyzed ? (node.selfMs === null ? '' : formatDuration(node.selfMs)) : formatPlanNumber(node.selfCost)}
+        {analyzed ? (node.selfMs === null ? '' : formatDuration(node.selfMs)) : formatShortNumber(node.selfCost)}
       </span>
       <span className="h-1.5 overflow-hidden rounded-full bg-muted-foreground/12">
         <span className="block h-full rounded-full bg-primary" style={{ width: `${node.share * 100}%` }} />
@@ -286,7 +286,7 @@ export function PlanView({
           </>
         ) : (
           <>
-            <span className="tabular-nums">Estimated cost {formatPlanNumber(plan.totalCost)}</span>
+            <span className="tabular-nums">Estimated cost {formatShortNumber(plan.totalCost)}</span>
             {generic ? (
               <span className="text-muted-foreground">
                 Generic plan: the parameters have no values, so this is an estimate.

@@ -16,6 +16,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { copyWithToast } from '@/components/app/copy-feedback'
 import { Kbd } from '@/components/ui/kbd'
 import { shortcut } from '@/hooks/use-hotkey'
+import { parseBoolean } from '@/lib/boolean-text'
+import { formatJson } from '@/lib/json-text'
 import { validateValue } from '@/lib/validate'
 import {
   ArrayField,
@@ -34,13 +36,8 @@ import { isDefaultMarker } from './types'
 function initialText(value: GridValue | undefined, kind: GridColumn['kind']): string {
   if (value === undefined || value === null || isDefaultMarker(value)) return ''
   if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (kind === 'json') {
-    try {
-      return JSON.stringify(JSON.parse(value), null, 2)
-    } catch {
-      return value
-    }
-  }
+  // JSON text that is not valid is shown as typed; the validator reports it
+  if (kind === 'json') return formatJson(value) ?? value
   return value
 }
 
@@ -101,8 +98,7 @@ export function ValueDialog({
   const staged: GridValue = isNull ? null : textToValue(text, col, shownIsNew)
   const problem = isReadOnly ? null : validateValue(staged, columnSpec(col), { isNew: shownIsNew })
   // store JSON as typed (PostgreSQL normalizes jsonb anyway)
-  const save = () =>
-    onSave(isNull ? null : col.kind === 'boolean' && text ? text === 'true' : textToValue(text, col, shownIsNew))
+  const save = () => onSave(staged)
   const editText = (t: string) => {
     setText(t)
     setIsNull(false)
@@ -115,7 +111,7 @@ export function ValueDialog({
       <BooleanField
         nullable={col.nullable !== false}
         onChange={(v) => (v === null ? setIsNull(true) : editText(String(v)))}
-        value={isNull ? null : text === '' ? undefined : text === 'true'}
+        value={isNull ? null : (parseBoolean(text) ?? undefined)}
       />
     )
   } else if (!isReadOnly && col.kind === 'array') {
@@ -249,7 +245,10 @@ export function ValueDialog({
             {col.kind === 'json' && !isReadOnly && (
               <Button
                 disabled={Boolean(problem) || isNull || !text.trim()}
-                onClick={() => setText(JSON.stringify(JSON.parse(text), null, 2))}
+                onClick={() => {
+                  const formatted = formatJson(text)
+                  if (formatted !== null) setText(formatted)
+                }}
                 size="sm"
                 variant="ghost"
               >

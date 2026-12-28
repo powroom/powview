@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AlertPanel } from '@/components/app/alert-panel'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -58,7 +59,7 @@ export function ProductionGuardDialog() {
           <AlertDialogDescription>This connection is marked as production.</AlertDialogDescription>
         </AlertDialogHeader>
         {prompt && (
-          <div className="flex min-w-0 flex-col gap-3 px-6 pb-4">
+          <AlertPanel className="gap-3">
             <div className="flex flex-col gap-1">
               <p className="font-medium text-sm">{prompt.action}</p>
               {prompt.detail && <p className="text-muted-foreground text-xs">{prompt.detail}</p>}
@@ -76,7 +77,7 @@ export function ProductionGuardDialog() {
                 <Input autoFocus onChange={(e) => setTyped(e.target.value)} spellCheck={false} value={typed} />
               </Field>
             )}
-          </div>
+          </AlertPanel>
         )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
-import { createConnectionFn, testConnectionFn, updateConnectionFn } from '@/api/connections.functions'
+import { createConnection, testConnection, updateConnection } from '@/api/connections'
 import { AI_ACCESS_ITEMS } from './ai-access-labels'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -38,20 +38,20 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toastManager } from '@/components/ui/toast'
-import { parseConnectionUrl } from '@/lib/connection-url'
+import { DEFAULT_PORT, parseConnectionUrl } from '@/lib/connection-url'
+import {
+  DEFAULT_SSL,
+  DEFAULT_USER,
+  type FormState,
+  applyUrl,
+  effectiveAiAccess,
+  namesOf,
+  toInput,
+} from '@/lib/connection-form'
 import { SSH_KEY_MESSAGE, looksLikePrivateKey, shortenMiddle } from '@/lib/ssh'
 import { keys } from '@/lib/queries'
 import { CONNECTION_COLORS } from '@/lib/types'
-import type {
-  AiAccess,
-  ConnectionColor,
-  ConnectionInfo,
-  ConnectionInput,
-  SshAuth,
-  SshInput,
-  SslMode,
-  TestConnectionResult,
-} from '@/lib/types'
+import type { AiAccess, ConnectionColor, ConnectionInfo, SshAuth, SslMode, TestConnectionResult } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { colorClasses } from './brand'
 
@@ -65,32 +65,6 @@ const AUTH_ITEMS: { label: string; value: SshAuth }[] = [
   { label: 'Password', value: 'password' },
   { label: 'Private key', value: 'key' },
 ]
-
-interface FormState {
-  url: string
-  name: string
-  color: ConnectionColor
-  host: string
-  port: string
-  database: string
-  user: string
-  password: string
-  ssl: SslMode
-  readOnly: boolean
-  production: boolean
-  aiAccess: AiAccess
-  ssh: boolean
-  sshHost: string
-  sshPort: string
-  sshUser: string
-  sshAuth: SshAuth
-  sshPassword: string
-  sshKey: string
-  sshPassphrase: string
-  /** the user chose Replace or Remove for a saved key: show the key field */
-  sshKeyReset: boolean
-  sshClearKey: boolean
-}
 
 const SSH_EMPTY: Pick<
   FormState,
@@ -131,8 +105,7 @@ function initialState(conn?: ConnectionInfo | null, url?: string): FormState {
         ssl: conn.ssl,
         readOnly: conn.readOnly,
         production: conn.production === true,
-        // a read-only connection never gives AI write access
-        aiAccess: conn.readOnly && conn.aiAccess === 'write' ? 'read' : conn.aiAccess,
+        aiAccess: effectiveAiAccess(conn.readOnly, conn.aiAccess),
         ...SSH_EMPTY,
         ssh: Boolean(conn.ssh),
         sshHost: conn.ssh?.host ?? '',
@@ -145,54 +118,18 @@ function initialState(conn?: ConnectionInfo | null, url?: string): FormState {
         name: '',
         color: CONNECTION_COLORS[Math.floor(Math.random() * CONNECTION_COLORS.length)]!,
         host: 'localhost',
-        port: '5432',
+        port: String(DEFAULT_PORT),
         database: 'postgres',
-        user: 'postgres',
+        user: DEFAULT_USER,
         password: '',
-        ssl: 'disable',
+        ssl: DEFAULT_SSL,
         readOnly: false,
         production: false,
         aiAccess: 'read',
         ...SSH_EMPTY,
       }
-  if (url) {
-    const parsed = parseConnectionUrl(url)
-    if (parsed) return { ...base, ...parsed, url, port: String(parsed.port) }
-  }
+  if (url && parseConnectionUrl(url)) return applyUrl(base, url, conn)
   return base
-}
-
-/** The SSH object sent to the server. Empty secrets are left out, so the stored ones are kept. */
-function sshInputOf(s: FormState): SshInput {
-  const key = s.sshAuth === 'key'
-  return {
-    host: s.sshHost.trim(),
-    port: Number(s.sshPort) || 22,
-    user: s.sshUser.trim(),
-    auth: s.sshAuth,
-    password: !key && s.sshPassword ? s.sshPassword : undefined,
-    privateKey: key && s.sshKey.trim() ? s.sshKey : undefined,
-    passphrase: key && s.sshPassphrase ? s.sshPassphrase : undefined,
-    clearKey: key && s.sshClearKey ? true : undefined,
-  }
-}
-
-/** hadSsh: the saved connection has a tunnel. Turning SSH off then removes it (null). */
-function toInput(s: FormState, hadSsh: boolean): ConnectionInput {
-  return {
-    name: s.name.trim() || `${s.database} @ ${s.host}`,
-    color: s.color,
-    host: s.host.trim(),
-    port: Number(s.port) || 5432,
-    database: s.database.trim(),
-    user: s.user.trim(),
-    password: s.password || undefined,
-    ssl: s.ssl,
-    readOnly: s.readOnly,
-    production: s.production,
-    aiAccess: s.readOnly && s.aiAccess === 'write' ? 'read' : s.aiAccess,
-    ssh: s.ssh ? sshInputOf(s) : hadSsh ? null : undefined,
-  }
 }
 
 export function ConnectionDialog({
@@ -216,7 +153,6 @@ export function ConnectionDialog({
   const isEdit = Boolean(connection)
   // Managed connections come from powview.yaml: they can be looked at here, not changed.
   const managed = Boolean(connection?.managed)
-  const hadSsh = Boolean(connection?.ssh)
 
   const savedSsh = connection?.ssh
   const savedPassword = savedSsh?.auth === 'password' && savedSsh.hasPassword
@@ -233,6 +169,8 @@ export function ConnectionDialog({
       ? !state.sshPassword && !savedPassword
       : !savedKeyShown && !state.sshKey.trim()
     : false
+  // a URL that is typed but is not valid: the fields below stay as they were
+  const urlInvalid = state.url.trim() !== '' && parseConnectionUrl(state.url) === null
   const sshValid =
     !state.ssh || (state.sshHost.trim() !== '' && state.sshUser.trim() !== '' && !keyInvalid && !sshSecretMissing)
 
@@ -254,23 +192,20 @@ export function ConnectionDialog({
   }
 
   const onUrlChange = (value: string) => {
-    const parsed = parseConnectionUrl(value)
-    setState((s) => (parsed ? { ...s, ...parsed, url: value, port: String(parsed.port) } : { ...s, url: value }))
+    setState((s) => applyUrl(s, value, connection))
     setTest(null)
   }
 
   const testMutation = useMutation({
-    mutationFn: () => testConnectionFn({ data: { id: connection?.id, input: toInput(state, hadSsh) } }),
+    mutationFn: () => testConnection({ id: connection?.id, input: toInput(state, connection) }),
     onSuccess: setTest,
     onError: (err) => setTest({ ok: false, error: err.message }),
   })
 
   const saveMutation = useMutation({
     mutationFn: async (connect: boolean) => {
-      const input = toInput(state, hadSsh)
-      const saved = connection
-        ? await updateConnectionFn({ data: { id: connection.id, input } })
-        : await createConnectionFn({ data: input })
+      const input = toInput(state, connection)
+      const saved = connection ? await updateConnection({ id: connection.id, input }) : await createConnection(input)
       return { saved, connect }
     },
     onSuccess: ({ saved, connect }) => {
@@ -289,7 +224,8 @@ export function ConnectionDialog({
     onError: (err) => toastManager.add({ type: 'error', title: 'Could not save connection', description: err.message }),
   })
 
-  const canSubmit = state.host.trim() && state.database.trim() && state.user.trim() && sshValid
+  const names = namesOf(state, connection)
+  const canSubmit = state.host.trim() && names.database && names.user && sshValid
 
   const onKeyFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -360,7 +296,7 @@ export function ConnectionDialog({
 
             <section className="flex flex-col gap-4">
               <SectionTitle>Connection</SectionTitle>
-              <Field>
+              <Field invalid={urlInvalid}>
                 <FieldLabel>Connection URL</FieldLabel>
                 <InputGroup>
                   <InputGroupInput
@@ -375,7 +311,11 @@ export function ConnectionDialog({
                     <LinkIcon aria-hidden="true" />
                   </InputGroupAddon>
                 </InputGroup>
-                <FieldDescription>Optional. Pasting a URL fills in the fields below.</FieldDescription>
+                {urlInvalid ? (
+                  <FieldError match>This is not a valid PostgreSQL URL, so the fields below did not change.</FieldError>
+                ) : (
+                  <FieldDescription>Optional. Pasting a URL fills in the fields below.</FieldDescription>
+                )}
               </Field>
 
               <div className="grid grid-cols-[1fr_7rem] gap-3">
@@ -396,7 +336,7 @@ export function ConnectionDialog({
                     disabled={managed}
                     inputMode="numeric"
                     onChange={(e) => set('port', e.target.value.replace(/\D/g, ''))}
-                    placeholder="5432"
+                    placeholder={String(DEFAULT_PORT)}
                     value={state.port}
                   />
                 </Field>
@@ -585,7 +525,7 @@ export function ConnectionDialog({
                     </div>
                   ) : (
                     <>
-                      <Field>
+                      <Field invalid={keyInvalid}>
                         <div className="flex items-center justify-between gap-2">
                           <FieldLabel>Private key</FieldLabel>
                           <Button
@@ -616,7 +556,7 @@ export function ConnectionDialog({
                           spellCheck={false}
                           value={state.sshKey}
                         />
-                        {keyInvalid && <FieldError>{SSH_KEY_MESSAGE}</FieldError>}
+                        {keyInvalid && <FieldError match>{SSH_KEY_MESSAGE}</FieldError>}
                       </Field>
                       <Field>
                         <FieldLabel>Passphrase (optional)</FieldLabel>
@@ -668,7 +608,7 @@ export function ConnectionDialog({
                   disabled={managed}
                   onCheckedChange={(v) => {
                     set('readOnly', v)
-                    if (v && state.aiAccess === 'write') set('aiAccess', 'read')
+                    set('aiAccess', effectiveAiAccess(v, state.aiAccess))
                   }}
                 />
               </Label>
@@ -735,7 +675,7 @@ export function ConnectionDialog({
                 <AlertTitle>{testMutation.isPending ? 'Testing connection…' : 'Not tested yet'}</AlertTitle>
                 <TestSlotText>
                   {testMutation.isPending
-                    ? `Connecting to ${state.host || 'localhost'}:${state.port || '5432'}…`
+                    ? `Connecting to ${state.host || 'localhost'}:${state.port || DEFAULT_PORT}…`
                     : null}
                 </TestSlotText>
               </Alert>

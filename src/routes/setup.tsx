@@ -6,10 +6,9 @@ import { AuthCard, FormError } from '@/components/app/auth-card'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { completeSetupFn } from '@/api/session.functions'
+import { completeSetup } from '@/api/session'
+import { isShortPassword, MIN_PASSWORD_LENGTH } from '@/lib/password'
 import { safeRedirect, validateRedirectSearch } from '@/lib/redirect'
-
-const MIN_PASSWORD = 8
 
 export const Route = createFileRoute('/setup')({
   validateSearch: validateRedirectSearch,
@@ -27,7 +26,7 @@ function SetupPage() {
   const [error, setError] = useState<string | null>(null)
 
   const setup = useMutation({
-    mutationFn: () => completeSetupFn({ data: { username: username.trim(), password } }),
+    mutationFn: () => completeSetup({ username: username.trim(), password }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['auth'] })
       router.history.push(safeRedirect(redirect))
@@ -38,7 +37,7 @@ function SetupPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!username.trim()) return setError('Enter a username.')
-    if (password.length < MIN_PASSWORD) return setError(`Use at least ${MIN_PASSWORD} characters for the password.`)
+    if (isShortPassword(password)) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`)
     if (password !== confirm) return setError('The two passwords do not match.')
     setError(null)
     setup.mutate()
@@ -70,7 +69,7 @@ function SetupPage() {
             type="password"
             value={password}
           />
-          <FieldDescription>At least {MIN_PASSWORD} characters.</FieldDescription>
+          <FieldDescription>At least {MIN_PASSWORD_LENGTH} characters.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="setup-confirm">Confirm password</FieldLabel>

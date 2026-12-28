@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { deleteConnectionFn, disconnectConnectionFn } from '@/api/connections.functions'
+import { deleteConnection, disconnectConnection } from '@/api/connections'
 import { ConnectionAvatar, Logo } from '@/components/app/brand'
 import { ConfirmDialog } from '@/components/app/confirm-dialog'
 import { ConnectionDialog } from '@/components/app/connection-dialog'
@@ -61,7 +61,7 @@ function Home() {
   const setAiAccessOpen = useAiAccessDialog((s) => s.setOpen)
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteConnectionFn({ data: { id } }),
+    mutationFn: (id: string) => deleteConnection(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.connections() })
       toastManager.add({ type: 'success', title: 'Connection deleted' })
@@ -71,7 +71,7 @@ function Home() {
   })
 
   const disconnectMutation = useMutation({
-    mutationFn: (conn: ConnectionInfo) => disconnectConnectionFn({ data: { id: conn.id } }),
+    mutationFn: (conn: ConnectionInfo) => disconnectConnection(conn.id),
     onSuccess: (_result, conn) => {
       void queryClient.invalidateQueries({ queryKey: keys.connected() })
       toastManager.add({

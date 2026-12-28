@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { AlertPanel } from '@/components/app/alert-panel'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -81,7 +82,7 @@ export function ConfirmDialog({
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {requireText && (
-          <div className="flex flex-col gap-3 px-6 pb-4">
+          <AlertPanel>
             <Field>
               <FieldLabel className="font-normal text-muted-foreground">
                 Type <span className="font-medium font-mono text-foreground">{requireText}</span> to confirm
@@ -96,7 +97,7 @@ export function ConfirmDialog({
                 value={typed}
               />
             </Field>
-          </div>
+          </AlertPanel>
         )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>{cancelLabel}</AlertDialogClose>

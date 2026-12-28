@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { CopyIcon, HeartPulseIcon, RefreshCwIcon, SquareTerminalIcon } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { lazy, Suspense, useState } from 'react'
-import type { DatabaseHealth as HealthReport, StatementsHealth } from '@/server/health.server'
+import type { DatabaseHealth as HealthReport, StatementsHealth } from '@/lib/types'
 import type { QueryRow } from '@/components/app/explain-dialog'
 import { copyWithToast } from '@/components/app/copy-feedback'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { useInView } from '@/hooks/use-in-view'
-import { formatBytes, formatCount, formatDuration, timeAgo } from '@/lib/format'
+import { formatBytes, formatCount, formatDuration, oneLine, timeAgo } from '@/lib/format'
 import { healthQuery } from '@/lib/queries'
 import { qualifiedName } from '@/lib/sql'
 import { useAppStore } from '@/lib/store'
@@ -330,11 +330,6 @@ function percent(fraction: number): string {
   const p = fraction * 100
   if (p > 0 && p < 0.1) return '<0.1%'
   return `${p < 10 ? p.toFixed(1) : Math.round(p)}%`
-}
-
-/** The statement on one line; the full text stays in the title attribute. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
 }
 
 // ---------------------------------------------------------------------------

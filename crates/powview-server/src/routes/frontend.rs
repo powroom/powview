@@ -288,4 +288,103 @@ mod tests {
         assert!(!is_api_path("/apiary"));
         assert!(!is_api_path("/mcpx"));
     }
+
+    /// The `fullPaths` of the generated route tree: each line is `| '<pattern>'`.
+    fn full_paths(source: &str) -> Vec<&str> {
+        let mut paths = Vec::new();
+        let mut in_list = false;
+        for line in source.lines().map(str::trim) {
+            if line == "fullPaths:" {
+                in_list = true;
+            } else if let Some(pattern) = in_list
+                .then(|| line.strip_prefix("| '")?.strip_suffix('\''))
+                .flatten()
+            {
+                paths.push(pattern);
+            } else if in_list {
+                break;
+            }
+        }
+        paths
+    }
+
+    /// Whether a concrete path matches a route pattern: `$name` matches one
+    /// non-empty segment, and trailing slashes do not count.
+    fn matches_pattern(pattern: &str, path: &str) -> bool {
+        let pattern: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+        let path: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+        pattern.len() == path.len()
+            && pattern
+                .iter()
+                .zip(&path)
+                .all(|(part, segment)| part.starts_with('$') || part == segment)
+    }
+
+    #[test]
+    fn the_server_knows_the_client_routes_and_no_others() {
+        let source = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/routeTree.gen.ts"
+        ))
+        .expect("the generated route tree is readable");
+        let patterns = full_paths(&source);
+        assert!(patterns.len() >= 10, "found {} routes", patterns.len());
+
+        // Every client route is a page: a path that fills each parameter.
+        for pattern in &patterns {
+            let concrete: Vec<&str> = pattern
+                .split('/')
+                .map(|part| if part.starts_with('$') { "x" } else { part })
+                .collect();
+            let concrete = concrete.join("/");
+            assert!(is_spa_route(&concrete), "{pattern} as {concrete}");
+        }
+
+        // Every path that is a page matches a client route, and no other: each
+        // route with one segment dropped, one added, or one literal replaced by
+        // each other literal of the routes.
+        let words = [
+            "c",
+            "t",
+            "x",
+            "databases",
+            "diagram",
+            "roles",
+            "sql",
+            "login",
+            "setup",
+        ];
+        let mut paths = vec!["/".to_owned()];
+        for pattern in &patterns {
+            let concrete: Vec<&str> = pattern
+                .split('/')
+                .map(|part| if part.starts_with('$') { "x" } else { part })
+                .collect();
+            let segments: Vec<&str> = concrete.iter().copied().filter(|s| !s.is_empty()).collect();
+            let joined = segments.join("/");
+            paths.push(format!("/{joined}"));
+            if !segments.is_empty() {
+                paths.push(format!("/{joined}/"));
+                paths.push(format!("/{joined}/x"));
+            }
+            for cut in 0..segments.len() {
+                let mut shorter = segments.clone();
+                shorter.remove(cut);
+                paths.push(format!("/{}", shorter.join("/")));
+            }
+            for position in 0..segments.len() {
+                for word in words {
+                    let mut changed = segments.clone();
+                    changed[position] = word;
+                    paths.push(format!("/{}", changed.join("/")));
+                }
+            }
+        }
+        for path in &paths {
+            let known = patterns
+                .iter()
+                .any(|pattern| matches_pattern(pattern, path));
+            assert_eq!(is_spa_route(path), known, "{path}");
+        }
+    }
 }

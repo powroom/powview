@@ -162,9 +162,9 @@ describe('row slots', () => {
 
   test('slot count holds the visible rows plus overscan on both sides', () => {
     // 800 px = 25 rows, at most 26 overlap; plus 12 each side
-    expect(getSlotCount({ viewportHeight: 800, rowHeight: H, overscan: OVERSCAN })).toBe(51)
+    expect(getSlotCount({ viewportHeight: 800, rowHeight: H, overscan: OVERSCAN })).toBe(50)
     // 300 px = 9.4 rows, at most 11 overlap
-    expect(getSlotCount({ viewportHeight: 300, rowHeight: H, overscan: 0 })).toBe(12)
+    expect(getSlotCount({ viewportHeight: 300, rowHeight: H, overscan: 0 })).toBe(11)
   })
 
   for (const viewportHeight of [300, 500, 800, 1234]) {

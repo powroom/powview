@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formatPlanNumber, isExplainable, parsePlan, suggestIndex } from './explain'
+import { isExplainable, parsePlan, suggestIndex } from './explain'
 import type { KnownTable } from './explain'
 
 const plainPlan = {
@@ -421,21 +421,6 @@ describe('suggestIndex column order', () => {
     expect(suggestIndex(scan("((duration_ms >= 100) AND (path = '/a'::text))"), [table])).toBe(
       'CREATE INDEX CONCURRENTLY ON "analytics"."page_views" ("path", "duration_ms");',
     )
-  })
-})
-
-describe('formatPlanNumber', () => {
-  test.each([
-    [1234567, '1.2M'],
-    [2000000, '2M'],
-    [12345, '12.3K'],
-    [12000, '12K'],
-    [999, '999'],
-    [1.5, '1.5'],
-    [0, '0'],
-    [-2500, '-2.5K'],
-  ])('%p -> %s', (n, text) => {
-    expect(formatPlanNumber(n)).toBe(text)
   })
 })
 

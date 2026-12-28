@@ -35,6 +35,11 @@ export function isDefaultMarker(v: GridValue | undefined): v is DefaultMarker {
   return typeof v === 'object' && v !== null && 'default' in v
 }
 
+/** The value a grid cell is saved and copied as: a cell that is not set, or the DEFAULT marker, is NULL. */
+export function toCell(v: GridValue | undefined): Cell {
+  return v === undefined || isDefaultMarker(v) ? null : v
+}
+
 export interface GridRow {
   id: string
   values: (GridValue | undefined)[]

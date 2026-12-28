@@ -27,7 +27,11 @@ export function parseTimestamptz(text: string): Instant | null {
   if (!m) return null
   const [, y, mo, d, h, mi, s, frac, z, sign, oh, om, os] = m
   const offset = z ? 0 : (sign === '-' ? -1 : 1) * (Number(oh) * 3600 + Number(om ?? 0) * 60 + Number(os ?? 0))
-  const ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)) - offset * 1000
+  // Date.UTC would read the years 0 to 99 as 1900 to 1999, so the year is set on its own
+  const when = new Date(0)
+  when.setUTCFullYear(Number(y), Number(mo) - 1, Number(d))
+  when.setUTCHours(Number(h), Number(mi), Number(s), 0)
+  const ms = when.getTime() - offset * 1000
   if (Number.isNaN(ms)) return null
   return { ms, fraction: frac ?? '' }
 }
@@ -84,4 +88,8 @@ export function localZoneName(): string {
     .formatToParts(new Date())
     .find((p) => p.type === 'timeZoneName')
   return part?.value ?? 'local'
+}
+/** The local UTC offset formatted as "+07" or "+05:30", for a Date. */
+export function localOffsetForDate(date: Date): string {
+  return localOffset(date.getTime())
 }

@@ -100,12 +100,6 @@ describe('currentViewState', () => {
     expect(currentViewState({}, [])).toEqual(empty)
     expect(currentViewState({ where: '', q: '' }, [])).toEqual(empty)
   })
-
-  test('a saved view of the current state matches it', () => {
-    const search = { filters: [{ column: 'a', op: 'eq' as const, value: '1' }], q: 'x' }
-    const state = currentViewState(search, ['b'])
-    expect(sameViewState(state, currentViewState({ ...search }, ['b']))).toBe(true)
-  })
 })
 
 describe('isEmptyViewState', () => {

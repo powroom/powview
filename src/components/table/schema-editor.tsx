@@ -6,7 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlertIcon, KeyRoundIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { Fragment, useEffect, useEffectEvent, useState } from 'react'
 import type { ReactNode } from 'react'
-import { executeSqlFn } from '@/api/explorer.functions'
+import { executeSql } from '@/api/explorer'
+import { Problem } from '@/components/app/problem'
 import { SqlCodeView } from '@/components/sql/codemirror'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -56,11 +57,13 @@ import {
   tableCommentSql,
 } from '@/lib/ddl'
 import type { ColumnDraft, ConstraintDraft, IndexDraft, ReferentialAction } from '@/lib/ddl'
+import { editedText } from '@/lib/edited-text'
 import { useProductionGuard } from '@/lib/production-guard'
 import { allRelationsQuery, keys, relationDetailsQuery, schemaObjectsQuery } from '@/lib/queries'
 import { classifySql } from '@/lib/sql-safety'
 import { displayQualified } from '@/lib/sql'
 import type { ColumnInfo, RelationDetails } from '@/lib/types'
+import { randomId } from '@/lib/utils'
 
 interface DdlTarget {
   connectionId: string
@@ -76,14 +79,12 @@ function useApplyDdl(target: Pick<DdlTarget, 'connectionId' | 'database'>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (sql: string) => {
-      const res = await executeSqlFn({
-        data: {
-          connectionId: target.connectionId,
-          database: target.database,
-          sql,
-          maxRows: 1,
-          executionId: crypto.randomUUID(),
-        },
+      const res = await executeSql({
+        connectionId: target.connectionId,
+        database: target.database,
+        sql,
+        maxRows: 1,
+        executionId: randomId(),
       })
       if (res.error) {
         throw new Error(
@@ -110,7 +111,7 @@ function useTypeOptions(target: DdlTarget) {
 // dialog shell
 // ---------------------------------------------------------------------------
 
-export function DdlDialog({
+function DdlDialog({
   open,
   onOpenChange,
   title,
@@ -247,11 +248,6 @@ export function DdlDialog({
   )
 }
 
-export function Problem({ children }: { children: ReactNode }) {
-  if (!children) return null
-  return <p className="text-destructive-foreground text-xs">{children}</p>
-}
-
 // ---------------------------------------------------------------------------
 // type picker
 // ---------------------------------------------------------------------------
@@ -339,6 +335,7 @@ export function ColumnDialog({
   const nameIssue = nameProblem(
     draft.name,
     takenNames.filter((n) => n !== editing?.name),
+    editing?.name,
   )
   const typeIssue = draft.type.trim() ? null : 'Required'
   const statements =
@@ -949,15 +946,12 @@ export function TableSettingsDialog({
   onOpenChange,
   target,
   details,
-  takenNames = [],
   onRenamed,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   target: DdlTarget
   details: Pick<RelationDetails, 'name' | 'kind' | 'comment'>
-  /** other relation names in the schema (the new name must not be one of them) */
-  takenNames?: string[]
   onRenamed?: (name: string) => void
 }) {
   const [name, setName] = useState(details.name)
@@ -978,20 +972,25 @@ export function TableSettingsDialog({
         : details.kind === 'f'
           ? 'FOREIGN TABLE'
           : 'TABLE'
+  const { data: objects } = useQuery(schemaObjectsQuery(target.connectionId, target.database, target.schema))
+  // the name the table will have: an untouched name keeps its spaces (see editedText)
+  const next = editedText(details.name, name)
   const issue = nameProblem(
     name,
-    takenNames.filter((n) => n !== details.name),
+    (objects?.relations ?? []).map((r) => r.name).filter((n) => n !== details.name),
+    details.name,
   )
+  const renamed = next !== details.name
   const statements: string[] = []
   if (!issue && comment.trim() !== (details.comment ?? '').trim()) {
     statements.push(tableCommentSql(target.schema, details.name, comment, kind))
   }
-  if (!issue && name.trim() !== details.name) statements.push(renameTableSql(target.schema, details.name, name, kind))
+  if (!issue && renamed) statements.push(renameTableSql(target.schema, details.name, next, kind))
   return (
     <DdlDialog
       applyLabel="Apply changes"
       description={<span className="font-mono">{displayQualified(target.schema, details.name)}</span>}
-      onApplied={() => name.trim() !== details.name && onRenamed?.(name.trim())}
+      onApplied={() => renamed && onRenamed?.(next)}
       onOpenChange={onOpenChange}
       open={open}
       problem={issue}
@@ -1010,9 +1009,7 @@ export function TableSettingsDialog({
           value={name}
         />
         <Problem>{name !== details.name && issue}</Problem>
-        {name.trim() !== details.name && (
-          <FieldDescription>Queries, views and code that use the old name stop working.</FieldDescription>
-        )}
+        {renamed && <FieldDescription>Queries, views and code that use the old name stop working.</FieldDescription>}
       </Field>
       <Field>
         <FieldLabel>Comment</FieldLabel>
@@ -1070,7 +1067,7 @@ type DraftColumn = ColumnDraft & { rowId: string }
 
 const starterColumns = (): DraftColumn[] => [
   {
-    rowId: crypto.randomUUID(),
+    rowId: randomId(),
     name: 'id',
     type: 'bigint',
     nullable: false,
@@ -1079,9 +1076,9 @@ const starterColumns = (): DraftColumn[] => [
     primaryKey: true,
     identity: true,
   },
-  { rowId: crypto.randomUUID(), name: 'name', type: 'text', nullable: false, defaultValue: '', comment: '' },
+  { rowId: randomId(), name: 'name', type: 'text', nullable: false, defaultValue: '', comment: '' },
   {
-    rowId: crypto.randomUUID(),
+    rowId: randomId(),
     name: 'created_at',
     type: 'timestamptz',
     nullable: false,
@@ -1300,7 +1297,7 @@ export function CreateObjectDialog({
                   setCols((cs) => [
                     ...cs,
                     {
-                      rowId: crypto.randomUUID(),
+                      rowId: randomId(),
                       name: '',
                       type: 'text',
                       nullable: true,

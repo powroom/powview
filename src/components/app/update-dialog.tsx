@@ -70,7 +70,8 @@ function UpdateSteps({ install }: { install: InstallMethod }) {
       <p>In your pow/view folder, run these:</p>
       <Command text="git pull" />
       <Command text="bun install" />
-      <Command text="bun run build" />
+      <Command text="bun run build:client" />
+      <Command text="cd crates && cargo build --release -p powview-server" />
       <p>Then restart pow/view.</p>
     </div>
   )

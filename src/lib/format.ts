@@ -15,6 +15,13 @@ export function formatBytes(bytes: number | null | undefined): string {
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const full = new Intl.NumberFormat('en')
+const fraction = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
+
+/** A number in a few characters: "999", "1.5", "12K", "-2.5K", "1.2M". From 1000 on it is in thousands or millions. */
+export function formatShortNumber(n: number): string {
+  if (!Number.isFinite(n)) return String(n)
+  return Math.abs(n) >= 1000 ? compact.format(n) : fraction.format(n)
+}
 
 export function formatCount(n: number | null | undefined, opts?: { compact?: boolean }): string {
   if (n == null) return 'Unknown'
@@ -68,4 +75,8 @@ export function cellToText(value: Cell): string {
   if (value === null) return ''
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   return value
+}
+/** Collapse whitespace in a one-line preview (query text, error text). */
+export function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
 }

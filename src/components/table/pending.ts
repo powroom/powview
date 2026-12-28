@@ -13,7 +13,7 @@ export const emptyPending = (): PendingChanges => ({ edits: new Map(), inserts: 
 
 /**
  * Counts of the staged changes. With `keyFor` only what buildChanges would emit is counted (the
- * edits and deletes it sends); without it every staged edit and delete is, as the leave-page guard needs.
+ * edits and deletes it sends); without it every row with a staged change is, as the leave-page guard needs.
  */
 export function pendingStats(p: PendingChanges, keyFor?: (rowId: string) => RowKey | null) {
   let edited = 0
@@ -61,36 +61,42 @@ export function buildChanges(
   keyFor: (rowId: string) => RowKey | null,
 ): RowChanges {
   const changes: RowChanges = { schema, table, updates: [], inserts: [], deletes: [] }
+  // Object.fromEntries keeps every column name, `__proto__` too. An assignment would lose that one.
   for (const { key, edits } of editedRows(p, keyFor)) {
-    const values: Record<string, Cell> = {}
-    for (const [col, v] of edits) values[fieldNames[col]!] = v
-    changes.updates.push({ key, values })
+    changes.updates.push({ key, values: Object.fromEntries([...edits].map(([col, v]) => [fieldNames[col]!, v])) })
   }
   for (const ins of p.inserts) {
-    const values: Record<string, Cell | { default: true }> = {}
-    for (const [col, v] of ins.values) values[fieldNames[col]!] = v
-    changes.inserts.push({ values })
+    // A column with the default marker is left out, so PostgreSQL gives it the column default.
+    const values = [...ins.values].flatMap(([col, v]) => (isDefaultMarker(v) ? [] : [[fieldNames[col]!, v] as const]))
+    changes.inserts.push({ values: Object.fromEntries(values) })
   }
   for (const { key } of deletedRows(p, keyFor)) changes.deletes.push({ key })
   return changes
 }
 
-function literal(v: Cell | { default: true }): string {
+function literal(v: Cell): string {
   if (v === null) return 'NULL'
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'
-  if (isDefaultMarker(v)) return 'DEFAULT'
   return quoteLiteral(v)
 }
 
+/**
+ * The parts of a row address and the type that each one is compared as. PostgreSQL does not let a
+ * column of a user's table have one of these names, so a key column with one of them is a part.
+ */
+const ROW_ADDRESS_TYPES = new Map([
+  ['tableoid', 'oid'],
+  ['ctid', 'tid'],
+  ['xmin', 'xid'],
+])
+
 function whereKey(key: RowKey): string {
   return Object.entries(key)
-    .map(([col, v]) =>
-      col === 'ctid'
-        ? `ctid = ${literal(v)}::tid`
-        : v === null
-          ? `${displayIdent(col)} IS NULL`
-          : `${displayIdent(col)} = ${literal(v)}`,
-    )
+    .map(([col, v]) => {
+      const type = ROW_ADDRESS_TYPES.get(col)
+      if (type) return `${col} = ${literal(v)}::${type}`
+      return v === null ? `${displayIdent(col)} IS NULL` : `${displayIdent(col)} = ${literal(v)}`
+    })
     .join(' AND ')
 }
 
@@ -104,7 +110,7 @@ export function previewSql(changes: RowChanges): string {
     lines.push(`UPDATE ${t} SET ${sets.join(', ')} WHERE ${whereKey(u.key)};`)
   }
   for (const i of changes.inserts) {
-    const entries = Object.entries(i.values).filter(([, v]) => !isDefaultMarker(v))
+    const entries = Object.entries(i.values)
     lines.push(
       entries.length
         ? `INSERT INTO ${t} (${entries.map(([c]) => displayIdent(c)).join(', ')}) VALUES (${entries.map(([, v]) => literal(v)).join(', ')});`

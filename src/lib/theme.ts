@@ -2,15 +2,12 @@ import { useSyncExternalStore } from 'react'
 
 export type Theme = 'light' | 'dark' | 'system'
 
-const KEY = 'dbx-theme'
+export const THEME_KEY = 'dbx-theme'
 const listeners = new Set<() => void>()
-
-/** Inline script for <head>: applies the theme before the first paint. */
-export const themeScript = `(function(){try{var t=localStorage.getItem('${KEY}')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d)}catch(e){}})()`
 
 function read(): Theme {
   try {
-    const t = localStorage.getItem(KEY)
+    const t = localStorage.getItem(THEME_KEY)
     return t === 'light' || t === 'dark' ? t : 'system'
   } catch {
     return 'system'
@@ -24,7 +21,7 @@ function apply(theme: Theme) {
 
 export function setTheme(theme: Theme) {
   try {
-    localStorage.setItem(KEY, theme)
+    localStorage.setItem(THEME_KEY, theme)
   } catch {
     // storage unavailable: still apply for this session
   }
@@ -32,13 +29,9 @@ export function setTheme(theme: Theme) {
   listeners.forEach((l) => l())
 }
 
-if (typeof window !== 'undefined') {
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (read() === 'system') {
-      apply('system')
-      listeners.forEach((l) => l())
-    }
-  })
+/** Keeps the page in the system's scheme while the theme is "system". Called once, when the app starts. */
+export function followSystemTheme() {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply(read()))
 }
 
 function subscribe(cb: () => void) {
@@ -47,5 +40,5 @@ function subscribe(cb: () => void) {
 }
 
 export function useTheme(): { theme: Theme } {
-  return { theme: useSyncExternalStore(subscribe, read, () => 'system') }
+  return { theme: useSyncExternalStore(subscribe, read) }
 }

@@ -8,13 +8,14 @@ arrowParens = "always"
 ignorePatterns = [
   "src/components/ui/**",
   "src/routeTree.gen.ts",
-  "src/lib/__fixtures__/**",
   "crates/*/tests/fixtures/**",
   "dist/**",
   "npm-package/**",
-  "start.js",
   "node_modules/**",
   ".tanstack/**",
   "demo/**/*.sql",
   "bun.lock",
 ]
+
+[test]
+preload = ["./src/test-setup.ts"]

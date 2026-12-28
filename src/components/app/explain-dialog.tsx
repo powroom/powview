@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { SquareTerminalIcon } from 'lucide-react'
-import { explainSqlFn } from '@/api/explorer.functions'
+import { explainSql } from '@/api/explorer'
 import { SqlCodeView } from '@/components/sql/codemirror'
 import { PlanUnavailable, PlanView, readPlan } from '@/components/sql/plan-view'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { isExplainable } from '@/lib/explain'
 import { countLabel, formatDuration } from '@/lib/format'
 import { keys } from '@/lib/queries'
+import { randomId } from '@/lib/utils'
 
 /** One statement from the Health section, with the numbers the slow queries table shows. */
 export interface QueryRow {
@@ -47,8 +48,7 @@ export function QueryDialog({ connectionId, database, row, open, onOpenChange, o
   const explainable = isExplainable(query)
   const explain = useQuery({
     queryKey: [...keys.db(connectionId, database), 'explain', query],
-    queryFn: () =>
-      explainSqlFn({ data: { connectionId, database, sql: query, analyze: false, executionId: crypto.randomUUID() } }),
+    queryFn: () => explainSql({ connectionId, database, sql: query, analyze: false, executionId: randomId() }),
     enabled: open && explainable,
     staleTime: 30_000,
     // a failed request is shown at once, not after three automatic retries

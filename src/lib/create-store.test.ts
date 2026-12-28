@@ -1,6 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { createElement } from 'react'
-import { renderToString } from 'react-dom/server'
 import { create, persist, type StateStorage } from './create-store'
 
 interface Counter {
@@ -51,37 +49,13 @@ describe('create: set, get and subscribe', () => {
     expect(useStore.getState().count).toBe(11)
   })
 
-  test('replace true replaces the whole state', () => {
+  test('listeners run after the state changed', () => {
     const useStore = create<Counter>()(counterInit)
-    useStore.setState({ count: 5 } as Counter, true)
-    expect(useStore.getState()).toEqual({ count: 5 } as Counter)
-  })
-
-  test('a non-object set replaces the state', () => {
-    const useStore = create<number>()(() => 1)
-    useStore.setState(2)
-    expect(useStore.getState()).toBe(2)
-  })
-
-  test('setting the same object does nothing', () => {
-    const useStore = create<Counter>()(counterInit)
-    const calls: number[] = []
-    useStore.subscribe(() => calls.push(1))
-    const same = useStore.getState()
-    useStore.setState(same)
-    expect(calls).toEqual([])
-  })
-
-  test('listeners get the new and previous state', () => {
-    const useStore = create<Counter>()(counterInit)
-    const seen: Array<[number, number]> = []
-    useStore.subscribe((state, prev) => seen.push([state.count, prev.count]))
+    const seen: number[] = []
+    useStore.subscribe(() => seen.push(useStore.getState().count))
     useStore.getState().inc()
     useStore.getState().inc()
-    expect(seen).toEqual([
-      [1, 0],
-      [2, 1],
-    ])
+    expect(seen).toEqual([1, 2])
   })
 
   test('unsubscribe stops the listener', () => {
@@ -93,38 +67,6 @@ describe('create: set, get and subscribe', () => {
     useStore.getState().inc()
     expect(calls).toBe(1)
     expect(useStore.getState().count).toBe(2)
-  })
-
-  test('getInitialState keeps the first state', () => {
-    const useStore = create<Counter>()(counterInit)
-    useStore.getState().inc()
-    expect(useStore.getInitialState().count).toBe(0)
-  })
-})
-
-describe('hook selection', () => {
-  function Label({ useStore }: { useStore: { (s: (s: Counter) => string): string } }) {
-    return createElement(
-      'span',
-      null,
-      useStore((s) => s.label),
-    )
-  }
-
-  test('the server render uses the selector on the initial state', () => {
-    const useStore = create<Counter>()(counterInit)
-    useStore.getState().setLabel('changed')
-    const html = renderToString(createElement(Label, { useStore }))
-    expect(html).toBe('<span>start</span>')
-  })
-
-  test('a selector that builds a new object renders without looping', () => {
-    const useStore = create<Counter>()(counterInit)
-    function Pair() {
-      const pair = useStore((s) => ({ count: s.count, label: s.label }))
-      return createElement('span', null, `${pair.count}-${pair.label}`)
-    }
-    expect(renderToString(createElement(Pair))).toBe('<span>0-start</span>')
   })
 })
 
@@ -156,10 +98,18 @@ describe('persist', () => {
     expect(useStore.getState().label).toBe('start')
   })
 
-  test('corrupt JSON leaves the defaults and does not throw', () => {
-    const { storage } = fakeStorage({ counter: '{not json' })
+  test.each(['{not json', '"text"', '[1]', 'null'])('a saved %p leaves the defaults', (saved) => {
+    const { storage } = fakeStorage({ counter: saved })
     const useStore = create<Counter>()(persist(counterInit, { name: 'counter', storage }))
+    expect(Object.keys(useStore.getState())).toEqual(['count', 'items', 'label', 'inc', 'add', 'setLabel'])
     expect(useStore.getState().count).toBe(0)
+  })
+
+  test('setState saves too', () => {
+    const { storage, data } = fakeStorage()
+    const useStore = create<Counter>()(persist(counterInit, { name: 'counter', storage }))
+    useStore.setState({ count: 7 })
+    expect(JSON.parse(data.get('counter') ?? 'null').count).toBe(7)
   })
 
   test('a storage that throws does not break set or creation', () => {

@@ -21,7 +21,6 @@ const CONSTRAINT_LABELS: Record<ConstraintInfo['type'], string> = {
   c: 'Check',
   x: 'Exclusion',
   t: 'Trigger',
-  n: 'Not null',
 }
 
 function Section({
@@ -372,7 +371,7 @@ export function StructureView({
                       </TableCell>
                       {editable && (
                         <TableCell className="py-0">
-                          {c.type !== 'n' && c.type !== 't' && (
+                          {c.type !== 't' && (
                             <Button
                               aria-label={`Drop constraint ${c.name}`}
                               onClick={() =>
@@ -380,7 +379,7 @@ export function StructureView({
                                   title: `Drop constraint ${c.name}?`,
                                   description:
                                     c.type === 'p'
-                                      ? 'Without a primary key, rows can only be edited through their physical position (ctid).'
+                                      ? 'Without a primary key, a row can only be edited as long as nobody else changes it.'
                                       : 'PostgreSQL stops checking this rule. The data is not touched.',
                                   statement: dropConstraintSql(details.schema, details.name, c.name),
                                 })

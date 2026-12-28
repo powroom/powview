@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSelectedSchema } from '@/hooks/use-selected-schema'
-import { DIAGRAM_TABLE_LIMIT, schemaDiagramQuery } from '@/lib/diagram'
+import { schemaDiagramQuery } from '@/lib/diagram'
 import { layoutSchemaDiagram } from '@/lib/diagram-layout'
 import { schemasQuery } from '@/lib/queries'
 import { DiagramCanvas, type DiagramCanvasHandle } from './diagram-canvas'
@@ -190,7 +190,7 @@ export function SchemaDiagram({ connectionId, database }: { connectionId: string
         </div>
 
         {data?.truncated && (
-          <span className="ms-auto text-muted-foreground text-xs">Showing the first {DIAGRAM_TABLE_LIMIT} tables.</span>
+          <span className="ms-auto text-muted-foreground text-xs">Showing the first {data.tables.length} tables.</span>
         )}
       </div>
 

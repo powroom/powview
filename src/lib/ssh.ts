@@ -1,4 +1,5 @@
-// SSH tunnel helpers shared by the connection dialog and the server.
+// SSH tunnel helpers of the connection dialog.
+
 /** A private key must contain this text (PEM "-----BEGIN RSA PRIVATE KEY-----", OpenSSH, ...). */
 const SSH_KEY_MARKER = 'PRIVATE KEY'
 

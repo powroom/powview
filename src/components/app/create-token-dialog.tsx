@@ -22,7 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormError } from '@/components/app/auth-card'
 import { CopyButton } from '@/components/app/copy-button'
-import { createTokenFn } from '@/api/tokens.functions'
+import { createToken } from '@/api/tokens'
 import { connectionsQuery } from '@/lib/queries'
 import { DEFAULT_EXPIRY, EXPIRY_OPTIONS, expiryDays } from '@/lib/token-expiry'
 import type { TokenScope } from '@/lib/types'
@@ -31,7 +31,7 @@ import { SCOPES, SCOPE_HELP } from './ai-access-labels'
 /**
  * Create a token. Step 1 is the form. After it is created, the same dialog switches to
  * step 2: the token is shown once and the connect guides are filled with it. The token is
- * React state only, and it is gone once the dialog has closed.
+ * kept only in the answer of the request, which is forgotten once the dialog has closed.
  */
 export function CreateTokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const queryClient = useQueryClient()
@@ -42,24 +42,21 @@ export function CreateTokenDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [allConnections, setAllConnections] = useState(true)
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<string | null>(null)
 
   const create = useMutation({
     mutationFn: () =>
-      createTokenFn({
-        data: {
-          name: name.trim(),
-          scope,
-          connections: allConnections ? 'all' : picked,
-          expiresInDays: expiryDays(expiry),
-        },
+      createToken({
+        name: name.trim(),
+        scope,
+        connections: allConnections ? 'all' : picked,
+        expiresInDays: expiryDays(expiry),
       }),
-    onSuccess: ({ token }) => {
-      setCreated(token)
-      void queryClient.invalidateQueries({ queryKey: ['tokens'] })
-    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['tokens'] }),
     onError: (err) => setError(err.message),
+    // The answer holds the token, so nothing keeps it after the reset below.
+    gcTime: 0,
   })
+  const created = create.data?.token
 
   const togglePick = (id: string, on: boolean) =>
     setPicked((ids) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id)))
@@ -77,7 +74,7 @@ export function CreateTokenDialog({ open, onOpenChange }: { open: boolean; onOpe
     <Dialog
       onOpenChange={onOpenChange}
       onOpenChangeComplete={(isOpen) => {
-        if (!isOpen) setCreated(null)
+        if (!isOpen) create.reset()
       }}
       open={open}
     >

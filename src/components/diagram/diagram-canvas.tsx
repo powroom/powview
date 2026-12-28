@@ -24,6 +24,7 @@ import {
   type Positions,
   type Rect,
 } from '@/lib/diagram-layout'
+import { clamp } from '@/components/ui-extra/split-math'
 import { DiagramMinimap } from './diagram-minimap'
 import { TableNode } from './table-node'
 
@@ -74,8 +75,6 @@ type Gesture = {
   origin: Point | null
   moved: boolean
 }
-
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 /** Zoom by `factor`, keeping the diagram point under (px, py) fixed on screen. */
 function zoomAround(v: View, factor: number, px: number, py: number): View {

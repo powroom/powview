@@ -17,7 +17,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { applyChangesFn, referenceLabelsFn } from '@/api/explorer.functions'
+import { applyChanges, referenceLabels } from '@/api/explorer'
 import { ExportMenu, type WholeTableFormat } from '@/components/app/export-menu'
 import { DataGrid, rowNumberGutter } from '@/components/grid/data-grid'
 import {
@@ -30,6 +30,7 @@ import {
   storedGridRow,
 } from '@/components/grid/stable-rows'
 import type { GridColumn, GridRow, GridValue, RefLabel } from '@/components/grid/types'
+import { toCell } from '@/components/grid/types'
 import { SqlCodeView } from '@/components/sql/codemirror'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -65,6 +66,7 @@ import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { shortcut, useHotkey } from '@/hooks/use-hotkey'
 import { useFloatingBar } from '@/hooks/use-floating-bar'
+import { useIdleWarmup } from '@/hooks/use-idle-warmup'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { exportRows, toTsv } from '@/lib/export'
 import { copyWithToast } from '@/components/app/copy-feedback'
@@ -75,15 +77,23 @@ import type { ProductionRequest } from '@/lib/production-guard'
 import { countQuery, keys, rowsQuery, schemaObjectsQuery } from '@/lib/queries'
 import { currentViewState, existingHiddenColumns } from '@/lib/saved-views'
 import { displayQualified } from '@/lib/sql'
-import { useAppStore } from '@/lib/store'
+import { PAGE_SIZES, useAppStore } from '@/lib/store'
 import { isZoned, localZoneName, sameTimestamptz } from '@/lib/time'
-import type { Cell, Filter, RelationDetails, RowKey, SavedViewState, Sort } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import {
+  isGenerated,
+  type Cell,
+  type Filter,
+  type RelationDetails,
+  type RowKey,
+  type SavedViewState,
+  type Sort,
+} from '@/lib/types'
+import { cn, randomId } from '@/lib/utils'
 import { describeFilter, FilterPopover } from './filter-popover'
 import { ImportCsvDialog } from './import-csv-dialog'
 import { buildChanges, changeRowIds, emptyPending, pendingStats, previewSql, savedRowIndex } from './pending'
 import type { PendingChanges } from './pending'
-import { LazyRowDrawer, preloadRowDrawer } from './row-drawer-lazy'
+import { LazyRowDrawer, warmRowDrawer } from './row-drawer-lazy'
 import { SavedViewsPopover } from './saved-views-popover'
 import { TableDataSkeleton } from './table-data-skeleton'
 import { LookupContext, columnSpec } from '@/components/grid/value-editors'
@@ -100,8 +110,6 @@ export interface TableSearch {
   where?: string
   q?: string
 }
-
-const PAGE_SIZES = [50, 100, 250, 500, 1000]
 
 interface SaveError {
   message: string
@@ -209,8 +217,6 @@ export function TableData({
   const [saveError, setSaveError] = useState<SaveError | null>(null)
   // jump the grid to a cell (first invalid value, the row a save failed on, …)
   const [jumpTo, setJumpTo] = useState<{ rowId: string; col: number; key: number } | null>(null)
-  // ids of new rows: a counter for this mount (the pending changes live only as long as the mount)
-  const newRowSeq = useRef(0)
   const searchRef = useRef<HTMLInputElement>(null)
   // empty required fields of new rows are only flagged once a save was attempted
   const [revealRequired, setRevealRequired] = useState(false)
@@ -260,7 +266,7 @@ export function TableData({
   const labelData = useQueries({
     queries: fkColumns.map(({ fk, values }) => ({
       queryKey: [...keys.relation(connectionId, database, fk.schema, fk.table), 'labels', fk.column, values],
-      queryFn: () => referenceLabelsFn({ data: { connectionId, database, ...fk, values: values.slice(0, 1000) } }),
+      queryFn: () => referenceLabels({ connectionId, database, ...fk, values: values.slice(0, 1000) }),
       staleTime: 30_000,
       placeholderData: keepPreviousData,
       enabled: values.length > 0,
@@ -295,7 +301,7 @@ export function TableData({
         foreignKey: c?.foreignKey ?? null,
         nullable: c?.nullable ?? true,
         enumValues: c?.enumValues ?? null,
-        readOnly: c ? c.identity === 'a' || c.generated !== '' : false,
+        readOnly: c ? isGenerated(c) : false,
         hasDefault: Boolean(c?.defaultValue) || Boolean(c?.identity),
         defaultValue: c?.defaultValue ?? (c?.identity ? 'identity' : null),
         comment: c?.comment ?? null,
@@ -325,7 +331,9 @@ export function TableData({
     const seen = new Map<string, number>()
     return result.rows.map((r, i) => {
       if (pkIndexes) return `pk:${JSON.stringify(pkIndexes.map((k) => r[k]))}`
-      if (result.ctids) return `ctid:${result.ctids[i]}`
+      // a table without a key: the whole row address names one row version, so a row that another
+      // session changed is a new row here
+      if (result.rowKeys) return `addr:${JSON.stringify(result.rowKeys[i])}`
       const text = JSON.stringify(r)
       const n = seen.get(text) ?? 0
       seen.set(text, n + 1)
@@ -339,13 +347,9 @@ export function TableData({
     const i = indexById.get(rowId)
     if (i === undefined || !result) return null
     if (pkIndexes && details) {
-      const key: RowKey = {}
-      details.primaryKey.forEach((k, j) => {
-        key[k] = result.rows[i]![pkIndexes[j]!] ?? null
-      })
-      return key
+      return Object.fromEntries(details.primaryKey.map((k, j) => [k, result.rows[i]![pkIndexes[j]!] ?? null]))
     }
-    if (result.ctids) return { ctid: result.ctids[i]! }
+    if (result.rowKeys) return result.rowKeys[i]!
     return null
   }
 
@@ -491,8 +495,7 @@ export function TableData({
     setPending((p) => changes.reduce((next, c) => stageCell(next, c.rowId, c.col, c.value), p))
 
   const addRow = (values?: Map<number, GridValue>) => {
-    newRowSeq.current += 1
-    const id = `new:${newRowSeq.current}`
+    const id = `new:${randomId()}`
     setPending((p) => ({ ...p, inserts: [{ id, values: values ?? new Map() }, ...p.inserts] }))
     setDrawerRowId(id)
   }
@@ -561,7 +564,7 @@ export function TableData({
     mutationFn: async () => {
       savedNewRows.current = pending.inserts
       const changes = buildChanges(schema, table, pending, fieldNames, keyFor)
-      const res = await applyChangesFn({ data: { connectionId, database, ...changes } })
+      const res = await applyChanges({ connectionId, database, ...changes })
       if (!res.ok) {
         const e = res.error
         // point the error at the row (and, when PostgreSQL says which, the columns) it is about
@@ -733,19 +736,7 @@ export function TableData({
   }, [drawerRowId, drawerIndex, result, pkIndexes, baseIds])
 
   // the drawer's code is fetched while the browser is idle, so the first open is instant
-  useEffect(() => {
-    const warm = () => {
-      preloadRowDrawer().catch(() => {
-        // a failed warm-up is harmless: opening the drawer loads it again and reports the error then
-      })
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm)
-      return () => window.cancelIdleCallback(id)
-    }
-    const timer = window.setTimeout(warm, 1500)
-    return () => window.clearTimeout(timer)
-  }, [])
+  useIdleWarmup(warmRowDrawer, 1500)
 
   // ---- counts -----------------------------------------------------------------
   const start = (page - 1) * pageSize
@@ -1133,9 +1124,7 @@ export function TableData({
                       void copyWithToast(
                         toTsv(
                           columns,
-                          picked.map((r) =>
-                            r.values.map((v) => (typeof v === 'object' && v !== null ? null : (v ?? null))),
-                          ),
+                          picked.map((r) => r.values.map(toCell)),
                         ),
                         `Copied ${countLabel(picked.length, 'row')}`,
                       )
@@ -1532,7 +1521,7 @@ function ViewMenu({
 
 /** Whether a staged value is just the stored one again (incl. a timestamptz written in another zone). */
 function isOriginal(value: GridValue, original: Cell | undefined, column: GridColumn | undefined): boolean {
-  if (value === original || (typeof value === 'object' && value !== null)) return true
+  if (value === original) return true
   return (
     column?.kind === 'timestamp' &&
     typeof value === 'string' &&
