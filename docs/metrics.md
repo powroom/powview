@@ -24,7 +24,7 @@ third between two runs.
 | --------------------- | ---------------------------------------------------------------------------- |
 | Release binary        | **23,726,576 B** (22.6 MiB), Linux x86-64, runs with glibc 2.28 or newer     |
 | Docker image          | **97.0 MB** on disk, 23.1 MB to download                                     |
-| npm package           | **48,191 B** in 6 files (16.1 kB packed). The first run downloads the binary |
+| npm package           | **48,264 B** in 6 files (16.1 kB packed). The first run downloads the binary |
 | Memory of a container | 4.1 MiB after the start (`docker stats`)                                     |
 | `Cargo.lock` packages | 378                                                                          |
 | npm dependencies      | 19 at run time, 14 for development                                           |

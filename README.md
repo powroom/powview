@@ -12,6 +12,8 @@ pow/view is a web app for browsing and managing PostgreSQL databases. Open it in
 npx powview
 ```
 
+`bunx powview`, `pnpm dlx powview`, and `yarn dlx powview` do the same.
+
 pow/view opens at http://127.0.0.1:3333. The first run downloads the native binary for your platform from GitHub Releases and caches it in `~/.powview/bin`; nothing else is installed. Flags, data folders, and updates are in [Install and update](docs/install.md).
 
 **With Docker** (needs [Docker](https://docs.docker.com/get-docker/)):

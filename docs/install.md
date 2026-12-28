@@ -7,8 +7,16 @@ How to run pow/view with npx or Docker, where your data is kept, and how to upda
 You need [Node.js](https://nodejs.org) 18 or newer (or [Bun](https://bun.sh)) to run the launcher. The app itself is a native binary.
 
 ```bash
-npx powview          # or: bunx powview
+npx powview
 ```
+
+Other package managers run the same package:
+
+| Package manager | Command            |
+| --------------- | ------------------ |
+| Bun             | `bunx powview`     |
+| pnpm            | `pnpm dlx powview` |
+| Yarn 2 or newer | `yarn dlx powview` |
 
 - The first run downloads the binary for your platform from GitHub Releases and verifies its SHA-256 against the release's `SHA256SUMS`. It is cached in `~/.powview/bin/v<version>`, so later starts are instant. Nothing else on your computer changes; there is no install script and no Bun requirement.
 - Supported platforms: Linux x64/arm64 with glibc 2.28 or newer (Debian 10, Ubuntu 20.04, RHEL 8 and later), macOS x64/arm64, and Windows x64. On another platform, such as Alpine Linux, use [Docker](#run-with-docker), build from source (see [Development](development.md)) or set `POWVIEW_BINARY` to a binary you built.
@@ -70,5 +78,5 @@ The server checks for a new release once a day. With npx, the check also runs ea
 
   With Compose, run `docker compose pull && docker compose up -d` instead.
 
-- **npx:** stop pow/view (Ctrl+C), then run `npx powview@latest` to get the newest release. `bunx powview@latest` works too. Your data in `~/.powview` stays.
+- **npx:** stop pow/view (Ctrl+C), then run `npx powview@latest` to get the newest release. `bunx powview@latest` works too. Current versions of pnpm and Yarn skip a release in its first day, so `pnpm dlx powview@latest` and `yarn dlx powview@latest` still start the release before it on that day. Your data in `~/.powview` stays.
 - **Source:** in your pow/view folder, run `git pull`, `bun install`, `bun run build:client`, then `cd crates && cargo build --release -p powview-server`, and restart the binary.
