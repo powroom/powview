@@ -43,7 +43,14 @@ pub fn clear_environment(command: &mut std::process::Command) {
             command.env_remove(name);
         }
     }
-    for name in ["HOST", "PORT", "RUST_LOG", "NO_COLOR"] {
+    for name in [
+        "HOST",
+        "PORT",
+        "RUST_LOG",
+        "NO_COLOR",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    ] {
         command.env_remove(name);
     }
 }

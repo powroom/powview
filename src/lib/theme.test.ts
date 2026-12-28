@@ -5,9 +5,15 @@ import { THEME_KEY } from './theme'
 // index.html applies the theme before the first paint, so it repeats the rules of theme.ts.
 // These tests run that inline script and check that it agrees with the app.
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-const inline = /<script>([\s\S]*?)<\/script>/.exec(html)
-if (!inline) throw new Error('index.html has no inline theme script')
-const script = inline[1]!
+let script = ''
+new HTMLRewriter()
+  .on('script:not([src])', {
+    text(chunk) {
+      script += chunk.text
+    },
+  })
+  .transform(html)
+if (!script) throw new Error('index.html has no inline theme script')
 
 /** Runs the inline script with a stored value (`THROW`: storage is blocked) and a system preference. */
 function boot(stored: string | null | 'THROW', systemDark: boolean) {
