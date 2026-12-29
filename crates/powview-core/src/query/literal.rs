@@ -137,7 +137,7 @@ pub const RESERVED_WORDS: &[&str] = &[
 /// A name that matches `^[a-z_][a-z0-9_$]*$` and is not reserved stays bare,
 /// everything else goes through [`quote_ident`]. The client's `displayIdent`
 /// in `src/lib/sql.ts` must agree.
-pub(crate) fn display_ident(name: &str) -> String {
+pub fn display_ident(name: &str) -> String {
     let mut characters = name.chars();
     let bare = characters
         .next()
@@ -154,6 +154,11 @@ pub(crate) fn display_ident(name: &str) -> String {
     } else {
         quote_ident(name)
     }
+}
+
+/// A schema and a name for display, as `schema.name`: each part is only quoted when needed.
+pub fn display_name(schema: &str, name: &str) -> String {
+    format!("{}.{}", display_ident(schema), display_ident(name))
 }
 
 /// Quotes a text value as a SQL literal. The client's `quoteLiteral` in `src/lib/sql.ts` must

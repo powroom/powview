@@ -244,8 +244,8 @@ server version mismatch`, exit code 1), so the image carries the tools of 19.
   passes when `Sec-Fetch-Site` is `same-origin` or `none`, when it carries
   neither that header nor `Origin` (scripts and the CLI), or when its `Origin`
   names the host of the request. It runs first, so a refused request is a 403
-  before a wrong method is a 405 or a missing sign-in is a 401. `/mcp` is
-  outside of it: it takes no cookie.
+  before a wrong method is a 405 or a missing sign-in is a 401. `/mcp` has it
+  too: it takes no cookie, but the protocol asks for the check of the `Origin`.
 - Inputs are typed: path parameters through `ApiPath`, query strings through
   `ApiQuery<T>` (serde structs with `Option`, numbers and enums as typed fields),
   bodies through `ApiJson<T>`. A malformed body is 400 `invalid_json`, a wrong
@@ -268,7 +268,7 @@ server version mismatch`, exit code 1), so the image carries the tools of 19.
   `?limit=1.5` or `?limit=abc` fail the integer parse.
 - Requests and answers are structs. `serde_json::Value` is left where the shape is
   not ours: the query plan that PostgreSQL returns, `powview.yaml` before its
-  entries are checked, and the input schemas of the MCP tools.
+  entries are checked, and what the stdio bridge passes on.
 - Browser sign-in, setup, logout and password change are `/api/session/*`;
   `/api/auth` only serves `GET /api/auth/state` and
   `POST /api/auth/reset-password` for the CLI.
@@ -345,18 +345,29 @@ server version mismatch`, exit code 1), so the image carries the tools of 19.
   for it once more before they run the change (`src/hooks/use-planned-change.ts`),
   so the client holds no SQL and no rules of its own for them. A new password is
   sent as a mask in a plan.
-- MCP (`/mcp`) reuses the v1 query path with `AuditSource::Mcp`, including the
-  `explain` input on the shared runner; `GET` is 405, unknown credentials are
-  401 with the `Bearer` challenge, and a body that is not JSON is a JSON-RPC
-  `-32700` with HTTP 400. The endpoint speaks the protocol versions 2024-11-05,
-  2025-03-26 and 2025-06-18: a batch is accepted in 2025-03-26 only, and an
-  `MCP-Protocol-Version` header with another version is a 400. The messages and
-  the tool arguments are typed serde structs, and an id is sent back as it came
-  (`RawValue`). The six
-  tool input schemas and the 263 argument cases in
-  `tests/fixtures/mcp-tools.json` are replayed on every run; a refused
-  call is compared by its code and its `Invalid params:` prefix, not by the
-  serde wording after it.
+- MCP (`/mcp`) is the official SDK, `rmcp`, as a stateless Streamable HTTP service.
+  The SDK speaks the protocol versions and checks their headers; the route checks
+  the credentials first and hands the principal to the tools. `mcp.rs` holds what
+  the server says about itself, `mcp/tools/` one module for each tool,
+  `mcp/prompts.rs` the prompts, and `mcp/call.rs` how a tool reads a database.
+- The work of a tool is in the core (`admin/*`, `query/*`, `saved/*`) and returns
+  structs. The tool module only turns them into text. `mcp/text.rs` is the one
+  place that builds an answer: `Text` cannot be made without a `Budget`, and a
+  value of the database goes through `escape`. So no tool can answer with more
+  than its limit, and data cannot look like a line of the answer.
+- `run_query`, `explain`, `test_change`, `compare_data` and `run_saved_checks` run
+  statements of the agent through `run_audited` of the v1 access module, with
+  `AuditSource::Mcp`. The other tools run fixed statements in a read-only
+  transaction.
+- `query/steps.rs` runs a report that reads whole tables: each statement has a
+  read-only transaction and a time limit of its own, so one slow part does not
+  lose the others.
+- `test_change` (`query/trial.rs`) runs the statements in one transaction, reads
+  the locks and the file of each table after each one, and rolls back. The
+  extended protocol takes one command at a time and the statements are checked
+  for transaction control, so no text can end that transaction.
+- A client that goes away stops the statement: the SDK cancels the request, and
+  `call_tool` then drops the work of the tool.
 - The `/api/v1` bodies are serde structs with `validate` methods. The SSH tunnel
   body and the token create body are the browser routes' own types, so both
   doors apply the same rules.

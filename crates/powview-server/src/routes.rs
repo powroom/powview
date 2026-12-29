@@ -40,8 +40,8 @@
 //!   checks it in the handler, after the body extractor.
 //!
 //! `/api/v1/*` follows the same rules. `/mcp` is its own group in `lib.rs`: it
-//! has no cross-site check, and it reads its credentials before its body and
-//! answers JSON-RPC errors itself.
+//! has the cross-site check, reads its credentials before its body, and answers
+//! JSON-RPC errors itself.
 //!
 //! `GET /api/v1/openapi.json` is its own route in [`openapi`], so the REST paths
 //! never shadow it.

@@ -82,8 +82,9 @@ async fn the_report_lists_unused_indexes_dead_rows_and_full_reads() {
     }
 
     let report = report_when(&mut connection, |report| {
-        !report.vacuum.is_empty()
+        !report.stats.vacuum.is_empty()
             && report
+                .stats
                 .full_reads
                 .first()
                 .is_some_and(|table| table.seq_scans >= 60)
@@ -92,33 +93,39 @@ async fn the_report_lists_unused_indexes_dead_rows_and_full_reads() {
 
     // The indexes of the primary key and of the unique constraint are needed, scanned or not.
     let unused: Vec<&str> = report
+        .stats
         .unused_indexes
         .iter()
         .map(|index| index.index.as_str())
         .collect();
     assert_eq!(unused, ["unused_note_idx"]);
-    assert_eq!(report.unused_indexes[0].schema, "public");
-    assert_eq!(report.unused_indexes[0].table, "unused");
-    assert!(report.unused_indexes[0].bytes > 0);
+    assert_eq!(report.stats.unused_indexes[0].schema, "public");
+    assert_eq!(report.stats.unused_indexes[0].table, "unused");
+    assert!(report.stats.unused_indexes[0].bytes > 0);
 
-    assert_eq!(report.vacuum.len(), 1, "{:?}", report.vacuum);
-    let changed = &report.vacuum[0];
+    assert_eq!(report.stats.vacuum.len(), 1, "{:?}", report.stats.vacuum);
+    let changed = &report.stats.vacuum[0];
     assert_eq!(changed.table, "changed");
     assert_eq!(changed.dead_rows, 1500);
     assert_eq!(changed.live_rows, 500);
     assert_eq!(changed.last_vacuum, None);
 
-    assert_eq!(report.full_reads.len(), 1, "{:?}", report.full_reads);
-    let scanned = &report.full_reads[0];
+    assert_eq!(
+        report.stats.full_reads.len(),
+        1,
+        "{:?}",
+        report.stats.full_reads
+    );
+    let scanned = &report.stats.full_reads[0];
     assert_eq!(scanned.table, "scanned");
     assert_eq!(scanned.index_scans, 0);
     assert!(scanned.rows_read >= 600_000, "{scanned:?}");
     assert_eq!(scanned.live_rows, 10_000);
 
     assert!(
-        is_time_or_missing(report.stats_since.as_deref()),
+        is_time_or_missing(report.stats.stats_since.as_deref()),
         "{:?}",
-        report.stats_since
+        report.stats.stats_since
     );
     // A database without the extension says so; the other sections are there all the same.
     assert_eq!(report.statements.status, StatementsStatus::NotInstalled);

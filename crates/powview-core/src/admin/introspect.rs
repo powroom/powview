@@ -11,7 +11,11 @@ mod relation;
 mod schemas;
 mod server;
 
+use postgres_types::Type;
 use serde::{Deserialize, Serialize};
+
+use crate::admin::error::AdminError;
+use crate::postgres::{Connection, PgError};
 
 pub use ddl::{function_definition, relation_ddl, type_definition};
 pub use relation::{
@@ -21,7 +25,7 @@ pub use relation::{
 pub use schemas::{
     CompletionSchema, CompletionTable, FunctionInfo, FunctionKind, RelationInfo, SchemaInfo,
     SchemaObjects, SequenceInfo, TypeInfo, TypeKind, completion_schema, list_relations,
-    list_schema_objects, list_schemas,
+    list_schema_objects, list_schemas, selected_schemas,
 };
 pub(crate) use server::parse_settings;
 pub use server::{
@@ -40,8 +44,36 @@ pub(crate) fn not_extension_member(oid_expr: &str, catalog: &str) -> String {
     )
 }
 
+/// The functions that the user made, for a query over `pg_proc p`. It leaves out the ones of an
+/// extension and the ones that PostgreSQL made for a type, such as the constructors of a range type.
+pub(crate) const USER_FUNCTIONS: &str = "NOT EXISTS (SELECT 1 FROM pg_depend dep
+                WHERE dep.objid = p.oid AND dep.classid = 'pg_proc'::regclass AND dep.deptype IN ('e', 'i'))";
+
 /// The schemas of the user, for a query over `pg_namespace n`.
 pub(crate) const USER_SCHEMAS: &str = "n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast' AND n.nspname !~ '^pg_temp_'";
+
+/// The schema of an installed extension, or `None` when the extension is not installed in the
+/// database. The schema need not be on the search path.
+///
+/// # Errors
+/// [`PgError`] when the catalog cannot be read.
+pub(crate) async fn extension_schema(
+    connection: &mut Connection,
+    extension: &str,
+) -> Result<Option<String>, PgError> {
+    let rows = connection
+        .query(
+            "SELECT n.nspname AS schema FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = $1",
+            &[(&extension, Type::TEXT)],
+        )
+        .await?;
+    rows.first().map(|row| row.get("schema")).transpose()
+}
+
+/// The error of a schema that a caller names and that is not a schema of the user.
+pub(crate) fn no_user_schema(name: &str) -> AdminError {
+    AdminError::NotFound(format!("There is no user schema \"{name}\"."))
+}
 
 /// Whether all rows of the relation `pg_class c` are stored in `heap`, the table access method of
 /// PostgreSQL itself. The partitions and the child tables of the relation count too.

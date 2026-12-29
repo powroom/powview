@@ -1,14 +1,15 @@
-//! Saved SQL queries and saved table views.
+//! Saved SQL queries, saved table views and saved baselines of the query statistics.
 //!
-//! Both kinds live in their own JSON file in the data directory. The two files share the rules
-//! that this module holds: the `version` key, the name check and the way a number is written in a
-//! message.
+//! Queries and views each live in their own JSON file in the data directory, and each baseline in a
+//! file of its own. The files share the rules that this module holds: the `version` key and the name
+//! check.
 
 use std::fmt;
 
 use serde::de::{self, Deserializer, Expected, Unexpected};
 use serde::{Deserialize, Serialize, Serializer};
 
+pub mod baselines;
 pub mod queries;
 pub mod views;
 
@@ -72,20 +73,6 @@ pub(crate) fn check_name(name: &str, max: usize) -> Result<(), NameError> {
     Ok(())
 }
 
-/// A number written with a comma before every group of three digits, as the messages show limits:
-/// `1,000,000`.
-pub(crate) fn with_separators(number: usize) -> String {
-    let digits = number.to_string();
-    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.char_indices() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
-}
-
 #[cfg(test)]
 pub(crate) mod test_support {
     //! Helpers that the tests of both saved files share.
@@ -113,18 +100,6 @@ pub(crate) mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn with_separators_groups_digits_in_threes() {
-        assert_eq!(with_separators(0), "0");
-        assert_eq!(with_separators(80), "80");
-        assert_eq!(with_separators(999), "999");
-        assert_eq!(with_separators(1_000), "1,000");
-        assert_eq!(with_separators(2_000), "2,000");
-        assert_eq!(with_separators(10_000), "10,000");
-        assert_eq!(with_separators(1_234_567), "1,234,567");
-        assert_eq!(with_separators(1_000_000), "1,000,000");
-    }
 
     #[test]
     fn check_name_refuses_blank_and_long_names_by_characters() {

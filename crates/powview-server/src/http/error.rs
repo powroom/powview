@@ -277,6 +277,18 @@ impl ApiError {
         Self::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, message)
     }
 
+    /// The same failure with the part of the request that it is about in front of its message, such
+    /// as `left: No connection matches "x".`
+    #[must_use]
+    pub(crate) fn about(self, part: &str) -> Self {
+        let message = format!("{part}: {}", self.public_message());
+        match self {
+            Self::Http { status, code, .. } => Self::new(status, code, message),
+            Self::Internal(_) => Self::internal(message),
+            Self::RateLimited(_) | Self::Managed => self,
+        }
+    }
+
     /// The status this error maps to.
     pub fn status(&self) -> StatusCode {
         match self {

@@ -17,7 +17,7 @@ A write runs only when all four of these are true:
 3. the connection's AI access is `write`,
 4. the connection is not read-only.
 
-The agent must also pass `write: true` for each write (`run_query`). Without it, the query runs read-only.
+The agent must also pass `write: true` to `run_query` for each write. Without it, the query runs read-only. `test_change` needs the same four, although it keeps nothing.
 
 Set up Claude Code over HTTP, with a token:
 
@@ -59,18 +59,59 @@ Through the container:
 }
 ```
 
-Tools for agents:
+pow/view speaks the MCP version 2026-07-28 and the older ones back to 2024-11-05, so current and older clients work.
 
-| Tool               | What it does                                                                  |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `list_connections` | Lists the connections the agent may use, and the access level of each.        |
-| `list_schemas`     | Lists the schemas of a connection.                                            |
-| `list_tables`      | Lists tables and views.                                                       |
-| `describe_table`   | Shows the columns, types, and indexes of a table.                             |
-| `run_query`        | Runs SQL. Read-only, unless `write: true` is set and write access is allowed. |
-| `explain`          | Shows the query plan. With `analyze`, runs the statement read-only.           |
+### Tools
 
-Every `run_query` and `explain` call is written to the audit log. See [Audit log](#audit-log).
+| Tool                 | What it does                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_connections`   | Lists the connections the agent may use, and its access to each: read or write.                                                                                     |
+| `list_databases`     | Lists the databases on the server of a connection, with their sizes.                                                                                                |
+| `list_tables`        | Lists tables and views by schema, with estimated row counts and comments.                                                                                           |
+| `search_objects`     | Finds tables, views, columns, functions, types and other objects by a part of their name.                                                                           |
+| `describe_object`    | Describes one table, view, function, type, sequence or index. A table shows its columns, indexes, checks, triggers, and foreign keys both ways.                     |
+| `schema_relations`   | Lists every foreign key of a schema or a database, and what a delete does.                                                                                          |
+| `run_query`          | Runs SQL, or a saved query by its name. Read-only, unless `write: true` is set and write access is allowed.                                                         |
+| `explain`            | Shows the plan of a query, or of a `query_id` from `top_queries`. `analyze` runs and measures it. `try_index` shows the plan with an index that does not exist yet. |
+| `test_change`        | Tries changes to data or structure and always undoes them. Shows the rows, errors, time, locks, and the tables that would be rewritten. Needs write access.         |
+| `list_saved_queries` | Lists the queries that people saved in pow/view.                                                                                                                    |
+| `run_saved_checks`   | Runs the saved queries that are marked as a check, and shows the ones that found something.                                                                         |
+| `profile_table`      | Summarizes the contents of a table: NULLs, distinct values, ranges.                                                                                                 |
+| `check_data`         | Looks for wrong data: near duplicates, rows that point to nothing, odd amounts, misspelled values, and unusual days.                                                |
+| `compare_data`       | Compares the rows of one table between two connections or databases.                                                                                                |
+| `compare_schemas`    | Compares the structure of two databases or schemas.                                                                                                                 |
+| `database_health`    | Finds missing and duplicate indexes, tables without a primary key, sequences that run out, overdue vacuum, and tables that are read in full.                        |
+| `list_activity`      | Shows running queries, open transactions, and which session blocks which.                                                                                           |
+| `top_queries`        | Shows the statements that cost the most time.                                                                                                                       |
+| `compare_baseline`   | Saves the query statistics of now, and later shows which queries became slower or faster.                                                                           |
+
+Answers are plain text of a limited size, 6,000 characters by default. The first line says what is shown and what was left out. The agent can ask for up to 16,000 characters with `max_chars`.
+
+Some tools need an extension in the database, and say so when it is missing:
+
+- `top_queries`, `compare_baseline` and `query_id` in `explain` need `pg_stat_statements`. It must also be in `shared_preload_libraries`.
+- `try_index` in `explain` needs [HypoPG](https://github.com/HypoPG/hypopg).
+
+### Prompts
+
+Clients offer these as ready-made tasks, for example as a slash command:
+
+| Prompt              | What it does                                                |
+| ------------------- | ----------------------------------------------------------- |
+| `audit_data`        | Looks for wrong data and reports the real problems.         |
+| `find_slow_queries` | Finds the slow queries and proves which index would help.   |
+| `review_migration`  | Tries a migration without keeping it, and judges its risks. |
+
+### Checks
+
+A check is a saved query that should return no rows, such as orders without a customer. Turn on **Check** when you save a query in the SQL editor, or later in the menu of the query under **Saved**. An agent runs all checks of a connection with `run_saved_checks`.
+
+### What agents can see and change
+
+- Everything runs read-only on the server, except `run_query` with `write: true` and `test_change`.
+- `test_change` always rolls back. Used sequence numbers and effects outside of the database, such as a request that a function sends, are not undone. It takes the same locks as the real change while it runs. On a connection that is marked as production it accepts only changes of data.
+- `list_activity` and `top_queries` show the text of statements of other sessions, as far as the role of the connection may see them. A statement can contain values of your data.
+- Every statement that an agent writes is recorded in the audit log: `run_query`, `explain`, `test_change`, the condition of `compare_data`, and each check of `run_saved_checks`. The other tools run fixed statements of pow/view and are not recorded. See [Audit log](#audit-log).
 
 Keep the token in the MCP config file like any other secret. Do not commit it to git, for example in `.mcp.json`.
 
@@ -172,7 +213,7 @@ Without `--output`, the file is saved in the working folder with the default nam
 
 ## Audit log
 
-Every query an agent runs, through MCP or REST, is written to `POWVIEW_DATA_DIR/audit.jsonl` (mode `0600`). It has one JSON line per query, including `run_query` and `explain`. When the file reaches 5 MB, it is moved to `audit.1.jsonl`, which replaces the previous rotated file.
+Every query an agent runs, through MCP or REST, is written to `POWVIEW_DATA_DIR/audit.jsonl` (mode `0600`). It has one JSON line per query. When the file reaches 5 MB, it is moved to `audit.1.jsonl`, which replaces the previous rotated file.
 
 - See the log in the **AI access** dialog (command palette, then the Activity tab), or with `powview audit`.
 - Only the signed-in admin can read the log through REST. API tokens cannot.

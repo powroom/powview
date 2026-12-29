@@ -72,7 +72,7 @@ pub struct Server {
     pub url: String,
     /// The port.
     pub port: u16,
-    _log: TestDir,
+    log: TestDir,
 }
 
 impl Server {
@@ -116,8 +116,13 @@ impl Server {
             data,
             url,
             port,
-            _log: log,
+            log,
         }
+    }
+
+    /// What the server has logged so far.
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(self.log.path().join("server.log")).expect("the log is readable")
     }
 
     /// Sends a signal to the process, by its name without `SIG`.

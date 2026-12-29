@@ -15,6 +15,7 @@ pub mod json_file;
 pub mod postgres;
 pub mod query;
 pub mod saved;
+pub mod text;
 pub mod time;
 pub mod transfer;
 

@@ -230,11 +230,15 @@ impl From<crate::http::state::StateError> for RunError {
     }
 }
 
-/// Installs the log subscriber. `RUST_LOG` sets the filter. Unset or empty means `info`, and a
-/// filter that does not parse is an error.
+/// The log filter without `RUST_LOG`. The MCP library logs every request at `info` and every mistake
+/// of a client at `warn`, and the client gets the mistake as its answer.
+const DEFAULT_LOG_FILTER: &str = "info,rmcp=error";
+
+/// Installs the log subscriber. `RUST_LOG` sets the filter, and unset or empty means
+/// [`DEFAULT_LOG_FILTER`]. A filter that does not parse is an error.
 fn init_tracing() -> Result<(), String> {
     let filter = match std::env::var_os("RUST_LOG") {
-        None => EnvFilter::new("info"),
+        None => EnvFilter::new(DEFAULT_LOG_FILTER),
         Some(_) => EnvFilter::builder()
             .with_default_directive(LevelFilter::INFO.into())
             .try_from_env()

@@ -9,7 +9,7 @@ import { Dialog, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTit
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Input } from '@/components/ui/input'
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@/components/ui/menu'
+import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { Popover, PopoverPopup, PopoverTrigger } from '@/components/ui/popover'
 import { toastManager } from '@/components/ui/toast'
 import { shortcut } from '@/hooks/use-hotkey'
@@ -28,6 +28,7 @@ export function SavedQueriesPopover({ connectionId }: { connectionId: string }) 
   const [renaming, setRenaming] = useState<SavedQuery | null>(null)
   const [deleting, setDeleting] = useState<SavedQuery | null>(null)
   const remove = useDeleteSavedQuery()
+  const update = useUpdateSavedQuery()
 
   const list = saved ?? []
   const q = filter.trim().toLowerCase()
@@ -76,7 +77,7 @@ export function SavedQueriesPopover({ connectionId }: { connectionId: string }) 
               items.map((query) => (
                 <div className="flex items-center gap-1" key={query.id}>
                   <Button
-                    className="h-auto min-w-0 flex-1 flex-col items-stretch gap-1 px-3 py-2 text-start font-normal"
+                    className="h-auto min-w-0 flex-1 flex-col items-stretch gap-1 px-3 py-2 text-start font-normal sm:h-auto"
                     onClick={() => {
                       openSaved(connectionId, query)
                       setOpen(false)
@@ -88,6 +89,11 @@ export function SavedQueriesPopover({ connectionId }: { connectionId: string }) 
                       {query.connectionId === null && (
                         <Badge className="shrink-0 font-normal" size="sm" variant="outline">
                           All connections
+                        </Badge>
+                      )}
+                      {query.check && (
+                        <Badge className="shrink-0 font-normal" size="sm" variant="outline">
+                          Check
                         </Badge>
                       )}
                     </span>
@@ -105,6 +111,26 @@ export function SavedQueriesPopover({ connectionId }: { connectionId: string }) 
                         <PencilIcon aria-hidden="true" />
                         Rename
                       </MenuItem>
+                      <MenuCheckboxItem
+                        checked={query.check}
+                        onCheckedChange={(check) =>
+                          update.mutate(
+                            { id: query.id, patch: { check } },
+                            {
+                              onError: (err) =>
+                                toastManager.add({
+                                  type: 'error',
+                                  title: 'Could not change the query',
+                                  description: err.message,
+                                }),
+                            },
+                          )
+                        }
+                        variant="switch"
+                      >
+                        Check: should return no rows
+                      </MenuCheckboxItem>
+                      <MenuSeparator />
                       <MenuItem onClick={() => setDeleting(query)} variant="destructive">
                         <Trash2Icon aria-hidden="true" />
                         Delete

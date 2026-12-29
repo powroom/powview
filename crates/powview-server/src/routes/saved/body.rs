@@ -36,6 +36,9 @@ pub(crate) struct CreateQueryBody {
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub database: Option<Identifier>,
+    /// Whether the query is a check: a query that should return no rows. Default `false`.
+    #[serde(default)]
+    pub check: bool,
 }
 
 impl CreateQueryBody {
@@ -49,6 +52,7 @@ impl CreateQueryBody {
             sql: self.sql,
             connection_id: self.connection_id.map(Identifier::into_inner),
             database: self.database.map(Identifier::into_inner),
+            check: self.check,
         })
     }
 }
@@ -78,6 +82,9 @@ pub(crate) struct QueryPatchBody {
     #[serde(default, deserialize_with = "present_or_null")]
     #[schema(value_type = Option<String>)]
     pub database: Option<Option<Identifier>>,
+    /// Whether the query is a check; an absent field keeps it.
+    #[serde(default)]
+    pub check: Option<bool>,
 }
 
 impl QueryPatchBody {
@@ -96,6 +103,7 @@ impl QueryPatchBody {
             database: self
                 .database
                 .map(|database| database.map(Identifier::into_inner)),
+            check: self.check,
         })
     }
 }

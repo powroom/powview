@@ -54,7 +54,7 @@ async fn activity_lists_a_running_query_and_marks_powview() {
     });
     wait_until_active(&mut check, pid).await;
 
-    let rows = list_activity(&mut check, &options.database, false)
+    let rows = list_activity(&mut check, Some(&options.database))
         .await
         .expect("activity");
     let row = rows
@@ -80,7 +80,7 @@ async fn activity_lists_a_running_query_and_marks_powview() {
         "{row:?}"
     );
 
-    let all = list_activity(&mut check, &options.database, true)
+    let all = list_activity(&mut check, None)
         .await
         .expect("all databases activity");
     assert!(all.iter().any(|entry| entry.pid == pid));

@@ -6,6 +6,7 @@ export interface CreateSavedQueryInput {
   sql: string
   connectionId: string | null
   database: string | null
+  check: boolean
 }
 
 export interface SavedQueryPatch {
@@ -13,6 +14,7 @@ export interface SavedQueryPatch {
   sql?: string
   connectionId?: string | null
   database?: string | null
+  check?: boolean
 }
 
 export const listSavedQueries = (input: { connectionId: string }): Promise<SavedQuery[]> =>
