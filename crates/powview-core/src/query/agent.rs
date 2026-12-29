@@ -44,6 +44,8 @@ pub(crate) const NO_STATEMENT_MESSAGE: &str = "No statement to run.";
 /// The start of the read-only transaction of an agent read. It is sent with the statement, so the
 /// statement runs in it in the same round trip. A statement may run for 15 seconds.
 const READ_BEGIN: &[&str] = &["BEGIN READ ONLY", "SET LOCAL statement_timeout = '15s'"];
+/// The same start in one message, for a tool that sends its own statements after it.
+const READ_BEGIN_ALONE: &str = "BEGIN READ ONLY; SET LOCAL statement_timeout = '15s'";
 /// The start of the transaction of an agent write. A statement may run for 15 seconds.
 const WRITE_BEGIN: &str = "BEGIN; SET LOCAL statement_timeout = '15s'";
 
@@ -137,6 +139,11 @@ impl AgentRows {
         &self.keys
     }
 
+    /// The cells of every row, in column order.
+    pub fn cells(&self) -> &[Vec<Cell>] {
+        &self.cells
+    }
+
     /// The number of rows.
     pub fn len(&self) -> usize {
         self.cells.len()
@@ -151,7 +158,7 @@ impl AgentRows {
 /// The key of each column of an agent row, in column order. A name that the result has once keeps
 /// its name. The next column with the same name gets `name_2`, then `name_3`, and so on. A number
 /// that another column of the result already has as its name is skipped, so the keys never repeat.
-fn column_keys(names: &[&str]) -> Vec<String> {
+pub(crate) fn column_keys(names: &[&str]) -> Vec<String> {
     let taken: HashSet<&str> = names.iter().copied().collect();
     let mut used: HashSet<String> = HashSet::with_capacity(names.len());
     let mut keys = Vec::with_capacity(names.len());
@@ -295,7 +302,7 @@ fn read_statement<'s, 'a>(
     }
 }
 
-fn check_write_statements(statements: &[Statement<'_>]) -> Result<(), AgentError> {
+pub(crate) fn check_write_statements(statements: &[Statement<'_>]) -> Result<(), AgentError> {
     if statements.is_empty() {
         return Err(AgentError::Rejected(NO_STATEMENT_MESSAGE));
     }
@@ -311,6 +318,16 @@ fn check_write_statements(statements: &[Statement<'_>]) -> Result<(), AgentError
         }
     }
     Ok(())
+}
+
+/// Starts the read-only transaction of an agent on a connection, for a tool that reads with several
+/// statements of its own. Each of them may run for 15 seconds. Giving the connection back rolls the
+/// transaction back.
+///
+/// # Errors
+/// [`PgError`] when PostgreSQL refuses it or the connection breaks.
+pub async fn begin_read(connection: &mut Connection) -> Result<(), PgError> {
+    connection.batch(READ_BEGIN_ALONE).await
 }
 
 fn resolve_max_rows(max_rows: Option<usize>) -> usize {

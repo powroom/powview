@@ -444,6 +444,23 @@ impl Connection {
         self.read(statement, limit).await
     }
 
+    /// Runs a statement of the user like [`Self::run`], but to its end: every row is read, the first
+    /// `keep` are kept, and the answer has the command tag with the count of all rows.
+    ///
+    /// # Errors
+    /// [`PgError`] when PostgreSQL refuses the statement or the connection breaks.
+    pub async fn run_to_end<'a>(
+        &mut self,
+        statement: impl Into<Query<'a>>,
+        keep: usize,
+    ) -> Result<Answer, PgError> {
+        self.used = true;
+        let mut request = BytesMut::new();
+        write_request(&statement.into(), Format::Text, 0, &mut request)?;
+        self.send(&request, 1);
+        self.read_answer(keep).await
+    }
+
     /// Runs one of our own statements and reads at most `limit` of its rows as text.
     ///
     /// # Errors

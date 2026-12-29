@@ -642,7 +642,7 @@ function HistoryPopover({ connectionId, onPick }: { connectionId: string; onPick
           ) : (
             items.map((h) => (
               <Button
-                className="h-auto w-full flex-col items-stretch gap-1 px-3 py-2 text-start font-normal"
+                className="h-auto w-full flex-col items-stretch gap-1 px-3 py-2 text-start font-normal sm:h-auto"
                 key={h.id}
                 onClick={() => {
                   onPick(h.sql)

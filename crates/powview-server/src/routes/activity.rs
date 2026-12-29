@@ -53,7 +53,8 @@ pub(crate) async fn list(
     ApiQuery(query): ApiQuery<ListActivityQuery>,
 ) -> Result<Json<Vec<ActivityRow>>, ApiError> {
     let mut session = session_for(&state, &query.connection_id, Some(&query.database)).await?;
-    let rows = activity::list_activity(&mut session, &query.database, query.all_databases).await?;
+    let database = (!query.all_databases).then_some(&*query.database);
+    let rows = activity::list_activity(&mut session, database).await?;
     Ok(Json(rows))
 }
 

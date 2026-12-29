@@ -1,23 +1,37 @@
 //! MCP over HTTP.
 //!
-//! The modules cover the transport and its credentials, the JSON-RPC protocol, the tools and
-//! their input contract, the audit trail, and the tools against a live PostgreSQL. The tests
-//! without a database build the same world, see [`seed_world`]. The others need
-//! `POWVIEW_TEST_DATABASE_URL`.
+//! The modules cover the transport and its credentials, the JSON-RPC protocol, the access rules and
+//! the audit trail, and each tool against a live PostgreSQL. The tests without a database build the
+//! same world, see [`seed_world`]. The others need `POWVIEW_TEST_DATABASE_URL`, and each of them has
+//! a database of its own, see [`live::Live`].
 
 #[path = "../support/mod.rs"]
 mod support;
 
+mod access;
 mod audit;
+mod baseline;
+mod compare_data;
+mod compare_schemas;
+mod data_checks;
+mod describe;
+mod disconnect;
+mod explain;
+mod explore;
+mod health;
 mod live;
+mod profile;
 mod protocol;
-mod tools;
+mod queries;
+mod run_query;
+mod saved_checks;
+mod test_change;
 mod transport;
 
 use axum::http::{Method, StatusCode, header};
 use powview_core::auth::file::{self, AuthFile, TokenConnections, TokenScope};
 use powview_server::ApiState;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use support::requests::{Reply, send_bytes};
 use support::{
     PASSWORD, TestDir, auth_file_with_admin, create_token, json_body, login, save_auth, send,
@@ -62,6 +76,7 @@ async fn rpc(
     if let Some(scope) = scope {
         headers.push(("x-powview-agent-scope", scope));
     }
+    headers.push(("accept", "application/json, text/event-stream"));
     post(state, body, &headers).await
 }
 
@@ -73,15 +88,34 @@ async fn post_bytes(state: &ApiState, body: &[u8], token: &str, headers: &[(&str
     post(state, body, &all).await
 }
 
+/// The version of the protocol that [`call`] speaks.
+const VERSION: &str = "2026-07-28";
+
+/// Posts a request of protocol [`VERSION`] with the token, with the headers and the `_meta` that
+/// this version needs.
+async fn request(state: &ApiState, method: &str, mut params: Value, token: &str) -> Reply {
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": VERSION,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1" },
+    });
+    let name = params["name"].as_str().map(str::to_owned);
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+    let mut headers = vec![
+        ("accept", "application/json, text/event-stream"),
+        ("mcp-protocol-version", VERSION),
+        ("mcp-method", method),
+    ];
+    if let Some(name) = name.as_deref() {
+        headers.push(("mcp-name", name));
+    }
+    post_bytes(state, body.to_string().as_bytes(), token, &headers).await
+}
+
 /// Calls one tool with the token and returns the status and the whole JSON-RPC answer.
 async fn call(state: &ApiState, name: &str, arguments: &Value, token: &str) -> (StatusCode, Value) {
-    let body = json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": { "name": name, "arguments": arguments },
-    });
-    let (status, _, bytes) = rpc(state, body.to_string(), Some(token), None, None).await;
+    let params = json!({ "name": name, "arguments": arguments });
+    let (status, _, bytes) = request(state, "tools/call", params, token).await;
     (status, json_body(&bytes))
 }
 
@@ -118,8 +152,9 @@ fn seed_tokens(dir: &TestDir, off_id: &str) -> (AuthFile, String, String, String
     (file, reader, writer, off_only)
 }
 
-/// Seeds three connections (writable, read-only, off) through the API. Each stores [`SECRET`].
-async fn seed_connections(state: &ApiState, key: &str) -> (Value, Value, Value) {
+/// Seeds three connections (writable, read-only, off) through the API and returns the first and the
+/// last one. Each stores [`SECRET`].
+async fn seed_connections(state: &ApiState, key: &str) -> (Value, Value) {
     let mut out = Vec::new();
     for (name, read_only, ai_access) in [
         ("Writable", false, "write"),
@@ -149,7 +184,7 @@ async fn seed_connections(state: &ApiState, key: &str) -> (Value, Value, Value) 
         assert_eq!(status, StatusCode::OK, "{name}: {}", text_body(&reply));
         out.push(json_body(&reply));
     }
-    (out[0].clone(), out[1].clone(), out[2].clone())
+    (out[0].clone(), out[2].clone())
 }
 
 /// A fresh state with the admin file saved (no tokens yet), and the local key.
@@ -163,7 +198,6 @@ async fn plain_state(dir: &TestDir) -> (ApiState, String) {
 /// A seeded MCP world: three connections and three tokens.
 struct World {
     writable: Value,
-    read_only: Value,
     off: Value,
     reader: String,
     writer: String,
@@ -173,7 +207,7 @@ struct World {
 
 async fn seed_world(dir: &TestDir) -> (ApiState, World) {
     let (state, key) = plain_state(dir).await;
-    let (writable, read_only, off) = seed_connections(&state, &key).await;
+    let (writable, off) = seed_connections(&state, &key).await;
     let off_id = off["id"].as_str().expect("id").to_owned();
     let (_, reader, writer, off_only) = seed_tokens(dir, &off_id);
     // The auth store loads at startup, so rebuild the state on the file with
@@ -183,7 +217,6 @@ async fn seed_world(dir: &TestDir) -> (ApiState, World) {
         state,
         World {
             writable,
-            read_only,
             off,
             reader,
             writer,

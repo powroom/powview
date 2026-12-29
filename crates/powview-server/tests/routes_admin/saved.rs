@@ -491,6 +491,138 @@ async fn saved_queries_and_views_crud() {
 }
 
 #[tokio::test]
+async fn saved_queries_keep_the_check_mark() {
+    let dir = TestDir::new("saved-check-mark");
+    let file = auth_file_with_admin().await;
+    let key = local_key(&file);
+    save_auth(&dir, &file);
+    let state = state(&dir).await;
+    let auth = authed(&key);
+
+    // A query without the field is not a check, and the answer says so.
+    let (status, _, body) = send(
+        &state,
+        Method::POST,
+        "/api/saved/queries",
+        &auth,
+        Some(r#"{"name":"Plain","sql":"select 1"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", support::text_body(&body));
+    assert_eq!(json_body(&body)["check"], false);
+
+    // A check is created with the mark.
+    let (status, _, body) = send(
+        &state,
+        Method::POST,
+        "/api/saved/queries",
+        &auth,
+        Some(r#"{"name":"Orders","sql":"select 1 where false","check":true}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", support::text_body(&body));
+    let created = json_body(&body);
+    assert_eq!(created["check"], true);
+    let id = created["id"].as_str().expect("id").to_owned();
+
+    // An update without the field keeps the mark; `false` clears it.
+    let (status, _, body) = send(
+        &state,
+        Method::PUT,
+        &format!("/api/saved/queries/{id}"),
+        &auth,
+        Some(r#"{"patch":{"sql":"select 2"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", support::text_body(&body));
+    assert_eq!(json_body(&body)["check"], true);
+
+    let (status, _, body) = send(
+        &state,
+        Method::PUT,
+        &format!("/api/saved/queries/{id}"),
+        &auth,
+        Some(r#"{"patch":{"check":false}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", support::text_body(&body));
+    assert_eq!(json_body(&body)["check"], false);
+
+    // A value that is no boolean is refused.
+    let message = bad_request(
+        &state,
+        &key,
+        Method::PUT,
+        &format!("/api/saved/queries/{id}"),
+        Some(r#"{"patch":{"check":"yes"}}"#),
+    )
+    .await;
+    assert!(message.contains("expected a boolean"), "{message}");
+
+    let (status, _, body) = send(
+        &state,
+        Method::POST,
+        "/api/saved/queries",
+        &auth,
+        Some(r#"{"name":"Held","sql":"select 1 where false","check":true}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", support::text_body(&body));
+
+    let (status, _, body) = send(
+        &state,
+        Method::GET,
+        "/api/saved/queries?connectionId=c1",
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let listed = json_body(&body);
+    let mark = |name: &str| {
+        listed
+            .as_array()
+            .expect("array")
+            .iter()
+            .find(|query| query["name"] == name)
+            .expect("listed")["check"]
+            .clone()
+    };
+    assert_eq!(mark("Held"), json!(true));
+    assert_eq!(mark("Orders"), json!(false));
+    assert_eq!(mark("Plain"), json!(false));
+
+    // A file that was saved before the field existed reads as not a check.
+    std::fs::write(
+        dir.path().join("saved-queries.json"),
+        r#"{"version":1,"queries":[{"id":"abc12345","name":"Old","sql":"select 1","connectionId":null,"database":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}]}"#,
+    )
+    .expect("write works");
+    let (status, _, body) = send(
+        &state,
+        Method::GET,
+        "/api/saved/queries?connectionId=c1",
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        json_body(&body),
+        json!([{
+            "id": "abc12345",
+            "name": "Old",
+            "sql": "select 1",
+            "connectionId": null,
+            "database": null,
+            "check": false,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+        }])
+    );
+}
+
+#[tokio::test]
 async fn saved_responses_are_plain_json_and_a_damaged_file_is_refused() {
     let dir = TestDir::new("saved-damaged");
     let file = auth_file_with_admin().await;

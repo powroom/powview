@@ -26,7 +26,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::new_id;
 use crate::json_file::{FileError, JsonStore};
-use crate::saved::{FileVersion, NameError, check_name, with_separators};
+use crate::saved::{FileVersion, NameError, check_name};
+use crate::text::with_separators;
 use crate::time::Timestamp;
 
 /// Longest saved-query name, counted in characters.
@@ -55,6 +56,10 @@ pub struct SavedQuery {
     pub connection_id: Option<String>,
     /// The database the query was written for, or `null`.
     pub database: Option<String>,
+    /// Whether the query is a check: a query that should return no rows. A file without the
+    /// field reads as `false`.
+    #[serde(default)]
+    pub check: bool,
     /// Creation time.
     pub created_at: Timestamp,
     /// Time of the last change.
@@ -72,6 +77,8 @@ pub struct SavedQueryCreate {
     pub connection_id: Option<String>,
     /// The database name, or `None`. Stored as given.
     pub database: Option<String>,
+    /// Whether the query is a check.
+    pub check: bool,
 }
 
 /// A partial update of a saved query.
@@ -89,6 +96,8 @@ pub struct SavedQueryPatch {
     pub connection_id: Option<Option<String>>,
     /// `Some(None)` clears the database, `Some(Some(name))` sets it, `None` keeps it.
     pub database: Option<Option<String>>,
+    /// Whether the query is a check, or absent to keep it.
+    pub check: Option<bool>,
 }
 
 /// A saved-query operation failed.
@@ -294,6 +303,7 @@ fn new_query_record(
         sql: input.sql,
         connection_id: input.connection_id,
         database: input.database,
+        check: input.check,
         created_at: now,
         updated_at: now,
     })
@@ -329,6 +339,9 @@ fn apply_patch(
     }
     if let Some(database) = patch.database {
         query.database = database;
+    }
+    if let Some(check) = patch.check {
+        query.check = check;
     }
     query.updated_at = now;
     Ok(())
@@ -367,6 +380,7 @@ mod tests {
             sql: "select 1".to_owned(),
             connection_id: Some("c1".to_owned()),
             database: Some("shop".to_owned()),
+            check: false,
             created_at: time(NOW),
             updated_at: time(NOW),
         };
@@ -380,6 +394,7 @@ mod tests {
             sql: "select 1".to_owned(),
             connection_id: None,
             database: None,
+            check: false,
         }
     }
 
@@ -447,6 +462,7 @@ mod tests {
                 sql: "select 1".to_owned(),
                 connection_id: Some("c1".to_owned()),
                 database: Some("  ".to_owned()),
+                check: false,
             },
             "abc12345".to_owned(),
             time(NOW),
@@ -461,6 +477,7 @@ mod tests {
                 sql: "select 1".to_owned(),
                 connection_id: Some("c1".to_owned()),
                 database: Some("  ".to_owned()),
+                check: false,
                 created_at: time(NOW),
                 updated_at: time(NOW),
             }
@@ -530,6 +547,63 @@ mod tests {
         assert_eq!(refused, base, "a refused patch changes nothing");
     }
 
+    #[test]
+    fn the_check_mark_is_set_and_kept_by_patches() {
+        let base = query(|_| {});
+        assert!(!base.check);
+
+        let mut marked = base.clone();
+        apply_patch(
+            &mut marked,
+            SavedQueryPatch {
+                check: Some(true),
+                ..SavedQueryPatch::default()
+            },
+            time(LATER),
+        )
+        .expect("valid");
+        assert!(marked.check);
+
+        apply_patch(
+            &mut marked,
+            SavedQueryPatch {
+                sql: Some("select 3".to_owned()),
+                ..SavedQueryPatch::default()
+            },
+            time(LATER),
+        )
+        .expect("valid");
+        assert!(marked.check, "an absent check keeps the mark");
+
+        apply_patch(
+            &mut marked,
+            SavedQueryPatch {
+                check: Some(false),
+                ..SavedQueryPatch::default()
+            },
+            time(LATER),
+        )
+        .expect("valid");
+        assert!(!marked.check);
+    }
+
+    #[tokio::test]
+    async fn a_file_without_the_check_field_reads_as_not_a_check() {
+        let dir = scratch("saved-queries", "no-check-field");
+        std::fs::create_dir_all(&dir).expect("the folder can be made");
+        std::fs::write(
+            saved_queries_file(&dir),
+            r#"{"version":1,"queries":[{"id":"abc12345","name":"Old","sql":"select 1","connectionId":null,"database":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}]}"#,
+        )
+        .expect("write works");
+
+        let queries = SavedQueries::new(&dir);
+        let listed = queries.list("c1").await.expect("list works");
+        assert_eq!(listed.len(), 1);
+        assert!(!listed[0].check);
+        std::fs::remove_dir_all(&dir).expect("cleanup works");
+    }
+
     #[tokio::test]
     async fn create_list_update_delete_through_a_temp_data_dir() {
         let dir = scratch("saved-queries", "crud");
@@ -541,6 +615,7 @@ mod tests {
                 sql: "select 1".to_owned(),
                 connection_id: Some("c1".to_owned()),
                 database: Some("shop".to_owned()),
+                check: false,
             })
             .await
             .expect("create works");
@@ -550,6 +625,7 @@ mod tests {
                 sql: "select 2".to_owned(),
                 connection_id: None,
                 database: None,
+                check: false,
             })
             .await
             .expect("create works");
@@ -559,6 +635,7 @@ mod tests {
                 sql: "select 3".to_owned(),
                 connection_id: Some("c2".to_owned()),
                 database: Some("x".to_owned()),
+                check: false,
             })
             .await
             .expect("create works");
@@ -664,6 +741,7 @@ mod tests {
                 sql: "select 1".to_owned(),
                 connection_id: None,
                 database: None,
+                check: false,
             })
             .await
             .expect_err("blank name");
@@ -696,6 +774,7 @@ mod tests {
                         sql: format!("select {index}"),
                         connection_id: None,
                         database: None,
+                        check: false,
                     })
                     .await
                     .expect("create works");

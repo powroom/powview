@@ -341,40 +341,126 @@ const STOPPING_MESSAGE: &str = "pow/view was stopped before the query finished."
 
 /// Runs one query for a REST or MCP client, and audits it.
 ///
-/// The query and its audit entry run on a task of their own. A client that goes away does not
-/// leave the call unaudited: the query is stopped, and its entry says so. The same holds when the
-/// server stops its queries, which ends the call with 503 `server_stopping`. Every call is audited,
-/// including refused ones. Errors come back as [`ApiError`].
-///
 /// # Errors
-/// [`ApiError`] 403 `no_access`/`write_denied`, 404 from the connection lookup,
-/// 400 `query_failed` with the database's message, or 503 `server_stopping`.
+/// [`ApiError`] 400 `query_failed` with the database's message, and the errors of [`run_audited`].
 pub(crate) async fn run_query(
     state: &ApiState,
     principal: &Principal,
     source: AuditSource,
     input: &QueryInput,
 ) -> Result<AgentQueryResult, ApiError> {
+    let call = SqlCall {
+        connection: input.connection.clone(),
+        database: input.database.clone(),
+        write: input.write,
+        // The audit entry records the statement that runs, which is the EXPLAIN text from core.
+        sql: match input.explain {
+            Some(mode) => agent::explained_sql(&input.sql, mode),
+            None => input.sql.clone(),
+        },
+    };
+    let query = AgentQueryInput {
+        sql: input.sql.clone(),
+        access: if input.write {
+            AgentAccess::Write
+        } else {
+            AgentAccess::Read
+        },
+        max_rows: input.max_rows,
+        explain: input.explain,
+    };
+    run_audited(state, principal, source, call, move |target| async move {
+        let result = agent::run_agent_query(target.pooled.pool(), &query)
+            .await
+            .map_err(query_failed)?;
+        Ok(Ran {
+            row_count: result.row_count,
+            duration_ms: result.duration_ms,
+            value: result,
+        })
+    })
+    .await
+}
+
+/// SQL that a caller wants to run on a connection, as the audit log records it.
+#[derive(Debug, Clone)]
+pub(crate) struct SqlCall {
+    /// Connection id or exact name.
+    pub connection: String,
+    /// Database override.
+    pub database: Option<String>,
+    /// Whether the SQL needs write access.
+    pub write: bool,
+    /// The SQL that runs.
+    pub sql: String,
+}
+
+/// Where the SQL of a call runs: the caller may use this connection as it asked.
+pub(crate) struct SqlTarget {
+    /// The connection that the reference named.
+    pub connection: ConnectionConfig,
+    /// The pool of the database.
+    pub pooled: Pooled,
+}
+
+/// What the SQL of a call did: the value for the caller, and the numbers for the audit log.
+#[derive(Debug)]
+pub(crate) struct Ran<T> {
+    /// The rows that were returned or changed, when they are known.
+    pub row_count: Option<u64>,
+    /// The time of the statements in whole milliseconds.
+    pub duration_ms: u64,
+    /// The result.
+    pub value: T,
+}
+
+/// A failure of the SQL of a call: 400 `query_failed` with the database's message.
+pub(crate) fn query_failed(error: impl std::fmt::Display) -> ApiError {
+    ApiError::new(
+        axum::http::StatusCode::BAD_REQUEST,
+        ErrorCode::QueryFailed,
+        error.to_string(),
+    )
+}
+
+/// Runs SQL of a REST or MCP client with `work`, and audits it.
+///
+/// The connection and the access are checked first. The work and its audit entry run on a task of
+/// their own. A client that goes away does not leave the call unaudited: the work is dropped, which
+/// stops its statement, and its entry says so. The same holds when the server stops its queries,
+/// which ends the call with 503 `server_stopping`. Every call is audited, including refused ones.
+///
+/// # Errors
+/// [`ApiError`] 403 `no_access`/`write_denied`, 404 from the connection lookup, 400
+/// `query_failed` when no pool can be opened, 503 `server_stopping`, or the error of `work`.
+pub(crate) async fn run_audited<T, F>(
+    state: &ApiState,
+    principal: &Principal,
+    source: AuditSource,
+    call: SqlCall,
+    work: impl FnOnce(SqlTarget) -> F + Send + 'static,
+) -> Result<T, ApiError>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<Ran<T>, ApiError>> + Send,
+{
     let started = Instant::now();
     let mut draft = QueryDraft {
         source,
-        reference: input.connection.clone(),
+        database: call.database.clone().unwrap_or_default(),
         connection: None,
-        database: input.database.clone().unwrap_or_default(),
-        access: if input.write {
-            AuditAccess::Write
-        } else {
-            AuditAccess::Read
-        },
-        sql: input.sql.clone(),
+        call,
     };
     // Dropping this call, which happens when the client has gone away, cancels the task.
     let token = CancellationToken::new();
     let _cancel_on_drop = token.clone().drop_guard();
     let task_state = state.clone();
     let task_principal = principal.clone();
-    let task_input = input.clone();
     run_to_end(state.tasks(), async move {
+        let steps = async {
+            let target = open_target(&task_state, &task_principal, &mut draft).await?;
+            work(target).await
+        };
         // The server's stop comes first when both happen: it is the reason the query ends.
         let result = tokio::select! {
             biased;
@@ -388,77 +474,41 @@ pub(crate) async fn run_query(
                 ErrorCode::ClientDisconnected,
                 DISCONNECTED_MESSAGE,
             )),
-            result = run_steps(&task_state, &task_principal, &task_input, &mut draft) => result,
+            result = steps => result,
         };
         let entry = draft.entry(&task_principal, &result, started);
         task_state.audit().append(entry).await;
-        result
+        result.map(|ran| ran.value)
     })
     .await?
 }
 
-/// The steps of one query call. Each step is written into `draft` as it is reached, so the audit
-/// entry of a call that stops early describes the same connection and SQL as a finished one.
-async fn run_steps(
+/// Finds the connection of a call, checks the access and opens the pool. Each step is written into
+/// `draft` as it is reached, so the audit entry of a call that stops early describes the same
+/// connection as a finished one.
+async fn open_target(
     state: &ApiState,
     principal: &Principal,
-    input: &QueryInput,
     draft: &mut QueryDraft,
-) -> Result<AgentQueryResult, ApiError> {
-    let connection = find_connection(state, principal, &input.connection).await?;
-    draft.database = input
-        .database
-        .clone()
-        .unwrap_or_else(|| connection.database.clone());
+) -> Result<SqlTarget, ApiError> {
+    let connection = find_connection(state, principal, &draft.call.connection).await?;
+    if draft.call.database.is_none() {
+        draft.database.clone_from(&connection.database);
+    }
     draft.connection = Some(connection.clone());
     let level = require_access(principal, &connection)?;
-    if input.write && level != Access::Write {
+    if draft.call.write && level != Access::Write {
         return Err(write_denied(principal, &connection));
-    }
-    if let Some(mode) = input.explain {
-        agent::check_read_only_sql(&draft.sql).map_err(|error| {
-            ApiError::new(
-                axum::http::StatusCode::BAD_REQUEST,
-                ErrorCode::ReadOnly,
-                error.to_string(),
-            )
-        })?;
-        // The audit entry records the statement that runs, which is the EXPLAIN text from core.
-        draft.sql = agent::explained_sql(&draft.sql, mode);
     }
     // A released contract: every failure to open the pool of a query is 400 `query_failed`, a
     // tunnel that does not work included. The browser routes answer a tunnel failure with 500
     // `internal` instead (see `data_common::pool_for`).
     let pooled = state
         .pools()
-        .pool_for_connection(&connection, input.database.as_deref())
+        .pool_for_connection(&connection, draft.call.database.as_deref())
         .await
-        .map_err(|error| {
-            ApiError::new(
-                axum::http::StatusCode::BAD_REQUEST,
-                ErrorCode::QueryFailed,
-                error.to_string(),
-            )
-        })?;
-    let agent_input = AgentQueryInput {
-        sql: input.sql.clone(),
-        access: if input.write {
-            AgentAccess::Write
-        } else {
-            AgentAccess::Read
-        },
-        max_rows: input.max_rows,
-        explain: input.explain,
-    };
-    agent::run_agent_query(pooled.pool(), &agent_input)
-        .await
-        .map_err(|error| {
-            ApiError::new(
-                axum::http::StatusCode::BAD_REQUEST,
-                ErrorCode::QueryFailed,
-                error.to_string(),
-            )
-        })
+        .map_err(query_failed)?;
+    Ok(SqlTarget { connection, pooled })
 }
 
 fn write_denied(principal: &Principal, connection: &ConnectionConfig) -> ApiError {
@@ -483,25 +533,23 @@ fn write_denied(principal: &Principal, connection: &ConnectionConfig) -> ApiErro
     )
 }
 
-/// The audit record of one query call, filled in as the call goes on.
+/// The audit record of one call, filled in as the call goes on.
 struct QueryDraft {
     source: AuditSource,
-    /// What the caller asked for: a connection id or name.
-    reference: String,
+    /// What the caller asked for.
+    call: SqlCall,
     /// The connection, once it was found.
     connection: Option<ConnectionConfig>,
+    /// The database of the call, once it is known.
     database: String,
-    access: AuditAccess,
-    /// The SQL that runs, with its `EXPLAIN` prefix when one was asked for.
-    sql: String,
 }
 
 impl QueryDraft {
     /// The entry of this call, built from what it reached and how it ended.
-    fn entry(
+    fn entry<T>(
         &self,
         principal: &Principal,
-        result: &Result<AgentQueryResult, ApiError>,
+        result: &Result<Ran<T>, ApiError>,
         started: Instant,
     ) -> AuditEntry {
         let (row_count, duration_ms) = match result {
@@ -519,14 +567,18 @@ impl QueryDraft {
             connection_id: self
                 .connection
                 .as_ref()
-                .map_or_else(|| self.reference.clone(), |c| c.id.clone()),
+                .map_or_else(|| self.call.connection.clone(), |c| c.id.clone()),
             connection_name: self
                 .connection
                 .as_ref()
-                .map_or_else(|| self.reference.clone(), |c| c.name.clone()),
+                .map_or_else(|| self.call.connection.clone(), |c| c.name.clone()),
             database: self.database.clone(),
-            access: self.access,
-            sql: self.sql.clone(),
+            access: if self.call.write {
+                AuditAccess::Write
+            } else {
+                AuditAccess::Read
+            },
+            sql: self.call.sql.clone(),
             ok: result.is_ok(),
             error: result.as_ref().err().map(ApiError::public_message),
             row_count,

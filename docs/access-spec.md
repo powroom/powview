@@ -21,6 +21,7 @@ Principles
 | `auth.json`        | admin account, HMAC secret, local key, API tokens                                         | 0600   |
 | `audit.jsonl`      | one JSON line per agent query; rotated to `audit.1.jsonl` at 5 MB                         | 0600   |
 | `audit.1.jsonl`    | the previous audit file; each rotation replaces it                                        | 0600   |
+| `baselines/`       | one JSON file for each baseline of `compare_baseline`, at most 50 (folder mode 0700)      | 0600   |
 | `powview.yaml`     | optional declarative connections (path overridable with `POWVIEW_CONFIG`)                 | user's |
 
 The npx launcher uses `~/.powview` as the data folder unless `--data-dir` or `POWVIEW_DATA_DIR` says otherwise.
@@ -200,7 +201,7 @@ value.
   - Each statement returns at most `max_rows` rows. The result is the last statement's columns and rows, and `rowCount` is the sum over all statements (`null` when a statement was truncated or reported no count).
   - values as the text PostgreSQL prints (see [compatibility.md](compatibility.md#b-lossless-text-values)); booleans are `"true"` / `"false"`, and `NULL` stays `null`.
   - `AgentQueryResult = { columns: { name: string; type: string }[]; rows: Record<string, string | null>[]; rowCount: number | null; truncated: boolean; durationMs: number; command: string | null }`
-- `agent_schemas`, `agent_tables` and `agent_describe` (same module) return the compact shapes that REST and MCP use. They are built on `powview_core::admin::introspect`.
+- `agent_schemas`, `agent_tables` and `agent_describe` (same module) return the compact shapes that REST uses. They are built on `powview_core::admin::introspect`.
 
 ### `powview_core::auth::audit`
 
@@ -304,18 +305,22 @@ Signed-in users and the local key only (`authenticate`). API tokens and agents g
 
 ### `/mcp` (`routes::mcp`)
 
-Streamable HTTP, stateless, JSON responses only. `POST` JSON-RPC 2.0: one message, or an array (a batch) when the `MCP-Protocol-Version` header is absent or `2025-03-26`; a batch in any other version is 400. A header that is repeated or names an unsupported version is 400. `GET`/`DELETE` → 405.
-Auth: Bearer token or local key (`authenticate` with `mcp: true`); missing → 401 with `WWW-Authenticate: Bearer`. The session cookie is not accepted here.
-Methods: `initialize` (echo the client's protocolVersion when it is one of `2025-06-18`, `2025-03-26`, `2024-11-05`, else `2025-06-18`; `capabilities: { tools: { listChanged: false } }`; `serverInfo: { name: 'powview', version }`; short `instructions`), `ping`, `tools/list`, `tools/call`; notifications (no `id`) → HTTP 202 with no body. Unknown method → JSON-RPC error -32601.
-Tools (results: `{ content: [{ type: 'text', text }], isError? }`, text is compact JSON):
+Streamable HTTP, stateless, JSON answers only, through the official Rust SDK (`rmcp`). `POST` takes one JSON-RPC 2.0 message; there are no batches. `GET` and `DELETE` → 405.
 
-- `list_connections` `{}`: the connections this token can use, with their access level.
-- `list_schemas` `{ connection, database? }`
-- `list_tables` `{ connection, schema?, database? }`
-- `describe_table` `{ connection, table, schema?, database? }`
-- `run_query` `{ connection, sql, database?, max_rows?, write? }`. Description must say: read-only by default; writes only when `write: true`, the token allows it and the connection allows AI writes.
-- `explain` `{ connection, sql, database?, analyze? }` (analyze runs inside a read-only transaction for read access)
-  Tool errors (no access, read-only violation, SQL error) are tool results with `isError: true`, not JSON-RPC errors. Every `run_query` / `explain` is audited with source `mcp`.
+- **Credentials**: an API token or the local key (`Surface::Mcp`). Without one the answer is 401 with `WWW-Authenticate: Bearer`, before the message is read. The session cookie is not accepted here.
+- **Other sites**: a request whose `Origin` is another site is 403 `cross_origin`.
+- **Versions**: 2026-07-28 (`server/discover`, the version in `_meta` of each request, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, which must match the body), and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, which start with `initialize`. `initialize` with another version agrees on 2025-11-25.
+- **HTTP errors**: `Accept` must name `application/json` and `text/event-stream` (406), the body must be JSON by its content type (415) and at most 1 MB (413). A message that is not valid is 400 with a JSON-RPC error.
+- **Lists**: `tools/list` and `prompts/list` are the same for every caller. A client of 2026-07-28 may keep them for five minutes (`ttlMs`).
+- **Results**: every tool answers with one text and no `structuredContent`. A failure that the agent can act on (no access, wrong arguments, an SQL error) is a result with `isError: true`. Only an unknown tool is a JSON-RPC error.
+
+The tools are in `powview_server::mcp::tools`, one module for each, with their arguments and descriptions. [ai-and-api.md](ai-and-api.md#tools) lists what they do. The rules that all of them share:
+
+- **Access**: the connection is resolved for the principal with the rules of `routes::v1::access`, so a connection that a token may not use does not exist for it. `run_query` with `write` and `test_change` need the write rule. Everything else runs in a read-only transaction with the time limits of agent queries.
+- **Size**: `max_chars` is 6,000 by default and from 500 to 16,000. Only `mcp::text` can build an answer, so none is longer. Long values and lines are cut first, each with the number of characters that were left out, and then the last lines. The status line says how many are shown and how to see the others.
+- **Data is data**: a value from the database is escaped before it becomes part of a line, so it cannot look like another line of the answer.
+- **Reports that read tables** (`profile_table` with `exact`, `check_data`) give each statement 15 seconds and all of them 45. A part that takes too long is named and the others still count. `compare_data` reads each side with one or two statements of 15 seconds each. When that is not enough, its error says to compare a part of the rows with `where`.
+- **Audit**: a statement of the agent is recorded with source `mcp`: `run_query`, `explain`, `test_change`, `compare_data` (one entry for each side) and `run_saved_checks` (one for each check). The other tools run only fixed statements of pow/view, also `check_data` and `profile_table`, which read rows. Those are not recorded.
 
 ### Browser routes (UI)
 
@@ -357,7 +362,7 @@ Human-readable tables by default, `--json` for scripts. Exit code 1 on errors wi
 `powview export` and `powview dump` use the local key only (`POWVIEW_TOKEN` is not sent; the export routes refuse tokens). They stream the response body to the file (or to stdout with `--output -`) and print `Saved <file> (<size>)` to stderr. `export` takes `schema.table` or `--schema`, defaults to `--format csv` and writes `<table>.<format>` in the working directory. `dump` resolves the connection id through `GET /api/v1/connections` (the dump route takes an id, not a name), checks `GET /api/export/database/status` first (when pg_dump is missing it prints the server's pg_dump message and exits 1), then calls `POST /api/export/database`, waits for the job, downloads `GET /api/jobs/{id}/download` and removes the job with `DELETE /api/jobs/{id}`. Its `--schema` and `--table` repeat and cannot be combined. Default output `<database>-<YYYYMMDD-HHmm>.sql` (`.sql.gz` for `sql-gz`, `.dump` for `custom`).
 
 `powview restore <conn> <file> [--database D] [--keep-going] [--clean]` runs a `.sql`, `.sql.gz` or `.dump` file into a database. The format is read from the file's first bytes, the same way the UI does it. It uses the local key and the restore route above, waits for the restore job, prints the job's log to stderr, and prints `Restored <file> into <database>.` on success. `--keep-going` turns off all or nothing; exit code 1 when the run counted errors or failed.
-`powview mcp`: reads newline-delimited JSON-RPC from stdin, POSTs each line to `/mcp` with the local key (or token) and `X-PowView-Agent-Scope: read|write`, writes each response as one line to stdout; notifications produce no output. Never print anything else to stdout.
+`powview mcp`: reads newline-delimited JSON-RPC from stdin, POSTs each line to `/mcp` with the local key (or token) and `X-PowView-Agent-Scope: read|write`, writes each response as one line to stdout; notifications produce no output. Requests run at the same time, at most 32. `notifications/cancelled` closes the HTTP request that it names, which stops its statement in PostgreSQL. Never print anything else to stdout.
 
 ## 7. UI
 

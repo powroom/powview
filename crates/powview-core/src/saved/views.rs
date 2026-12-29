@@ -29,7 +29,8 @@ use serde::{Deserialize, Serialize};
 use crate::id::new_id;
 use crate::json_file::{FileError, JsonStore};
 use crate::query::view::{Filter, Sort};
-use crate::saved::{FileVersion, NameError, check_name, with_separators};
+use crate::saved::{FileVersion, NameError, check_name};
+use crate::text::with_separators;
 use crate::time::Timestamp;
 
 /// Longest view name, counted in characters.

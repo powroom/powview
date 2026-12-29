@@ -13,6 +13,7 @@ mod connections;
 mod downloads;
 mod fake;
 mod live;
+mod mcp_bridge;
 mod servers;
 /// The signals of these tests are sent with `kill`, which Unix has.
 #[cfg(unix)]

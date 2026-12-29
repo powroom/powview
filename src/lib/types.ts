@@ -739,6 +739,8 @@ export interface SavedQuery {
   sql: string
   connectionId: string | null
   database: string | null
+  /** A check: a query that should return no rows. AI agents run the checks of a connection. */
+  check: boolean
   createdAt: string
   updatedAt: string
 }

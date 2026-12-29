@@ -19,7 +19,7 @@ use crate::query::sql::{Statement, has_parameters, split_statements};
 use crate::query::statement::StatementWords;
 
 /// The first version with `EXPLAIN (GENERIC_PLAN)`: PostgreSQL 16.
-const GENERIC_PLAN_SINCE: u32 = 160_000;
+pub(crate) const GENERIC_PLAN_SINCE: u32 = 160_000;
 /// The SQLSTATE of a lock that was not available within `lock_timeout`.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// The SQLSTATEs of a statement whose types PostgreSQL cannot work out.

@@ -12,6 +12,9 @@ use crate::connections::pool::PoolRegistry;
 use crate::connections::types::ConnectionConfig;
 use crate::postgres::{APPLICATION_NAME, Connection, PgError, Row};
 
+/// The most backends that [`list_activity`] lists.
+pub const ACTIVITY_LIMIT: usize = 500;
+
 /// One backend in `pg_stat_activity`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,9 +76,9 @@ fn activity_sql() -> String {
   FROM pg_stat_activity a
  WHERE a.backend_type = 'client backend'
    AND a.pid <> pg_backend_pid()
-   AND ($2 OR a.datname = $1)
- ORDER BY (a.state = 'active') DESC, duration_ms DESC NULLS LAST
- LIMIT 500"#,
+   AND ($1::text IS NULL OR a.datname = $1)
+ ORDER BY (a.state = 'active') DESC, duration_ms DESC NULLS LAST, a.pid
+ LIMIT {ACTIVITY_LIMIT}"#,
         backend_start = iso_time("a.backend_start"),
         xact_start = iso_time("a.xact_start"),
         query_start = iso_time("a.query_start"),
@@ -83,25 +86,20 @@ fn activity_sql() -> String {
     )
 }
 
-/// Lists client backends: the running statements first, and of those the longest running first.
+/// Lists client backends, at most [`ACTIVITY_LIMIT`]: the running statements first, and of those the
+/// longest running first.
 ///
-/// With `all_databases`, every database on the server is listed; otherwise only `database`. The
-/// current backend is always left out.
+/// Only the backends of `database` are listed, or those of every database on the server when it is
+/// `None`. The current backend is always left out.
 ///
 /// # Errors
 /// [`AdminError::Postgres`] when PostgreSQL refuses the query.
 pub async fn list_activity(
     connection: &mut Connection,
-    database: &str,
-    all_databases: bool,
+    database: Option<&str>,
 ) -> Result<Vec<ActivityRow>, AdminError> {
     let sql = activity_sql();
-    let rows = connection
-        .query(
-            &sql,
-            &[(&database, Type::TEXT), (&all_databases, Type::BOOL)],
-        )
-        .await?;
+    let rows = connection.query(&sql, &[(&database, Type::TEXT)]).await?;
     let activity = rows
         .iter()
         .map(activity_row)

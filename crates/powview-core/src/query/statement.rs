@@ -95,6 +95,20 @@ impl<'a> StatementWords<'a> {
         is_transaction_mode(&words) || is_transaction_mode(without_scope)
     }
 
+    /// Whether the statement is a `CREATE INDEX` or a `CREATE UNIQUE INDEX`.
+    pub(crate) fn creates_index(&self) -> bool {
+        if !self.command_is(&["create"]) {
+            return false;
+        }
+        match self.after_command().as_slice() {
+            [first, second, ..] if first.eq_ignore_ascii_case("unique") => {
+                second.eq_ignore_ascii_case("index")
+            }
+            [first, ..] => first.eq_ignore_ascii_case("index"),
+            [] => false,
+        }
+    }
+
     /// Whether a `COPY` talks to the client over the copy protocol: outside parentheses, the word
     /// `FROM` or `TO` is directly followed by the word `STDIN` or `STDOUT`.
     pub(crate) fn uses_copy_protocol(&self) -> bool {
@@ -253,6 +267,26 @@ mod tests {
             "set transaction_read_only to on",
         ] {
             assert!(!words(sql).sets_transaction_mode(), "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_index_is_created_with_or_without_unique() {
+        for sql in [
+            "create index on t (a)",
+            "CREATE UNIQUE INDEX i ON t (a)",
+            "-- faster orders\nCREATE /* new */ INDEX ON orders (customer_id)",
+        ] {
+            assert!(words(sql).creates_index(), "{sql}");
+        }
+        for sql in [
+            "create table index_of_things (a int)",
+            "create unique",
+            "create",
+            "drop index i",
+            "select 'create index'",
+        ] {
+            assert!(!words(sql).creates_index(), "{sql}");
         }
     }
 

@@ -298,12 +298,13 @@ async fn a_name_with_a_space_reaches_its_own_table_and_column() {
     assert_eq!(names(&described.json()["columns"]), ["id", "v", "v "]);
     assert_eq!(described.json()["name"], " t");
     let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-        "name": "describe_table",
-        "arguments": {"connection": connection, "schema": schema, "table": " t"},
+        "name": "describe_object",
+        "arguments": {"connection": connection, "name": format!(r#""{schema}"." t""#)},
     }});
     let auth_file = file::load(&data.dir.auth_path()).expect("the auth file");
     let headers = [
         ("content-type", "application/json"),
+        ("accept", "application/json, text/event-stream"),
         ("x-powview-local-key", auth_file.local_key.as_str()),
     ];
     let body = Some(call.to_string().into_bytes());
@@ -311,8 +312,15 @@ async fn a_name_with_a_space_reaches_its_own_table_and_column() {
         .await
         .json();
     let text = answer["result"]["content"][0]["text"].as_str();
-    let table: Value = serde_json::from_str(text.expect("a text")).expect("JSON");
-    assert_eq!(table["name"], " t");
+    let lines: Vec<&str> = text.expect("a text").lines().collect();
+    assert!(
+        lines[0].starts_with(&format!(r#""{schema}"." t" table"#)),
+        "{lines:?}"
+    );
+    assert_eq!(
+        lines[2..5],
+        ["id integer pk", "v text null", r#""v " text null"#]
+    );
 
     // Changes
     let response = data

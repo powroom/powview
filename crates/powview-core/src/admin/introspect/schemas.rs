@@ -206,6 +206,30 @@ pub async fn list_schemas(connection: &mut Connection) -> Result<Vec<SchemaInfo>
     Ok(schemas)
 }
 
+/// The schemas that a report is about: the one that the caller names, or every schema of the user.
+///
+/// # Errors
+/// [`AdminError::NotFound`] when there is no schema with that name, and the errors of
+/// [`list_schemas`].
+pub async fn selected_schemas(
+    connection: &mut Connection,
+    name: Option<&str>,
+) -> Result<Vec<SchemaInfo>, AdminError> {
+    let mut schemas = list_schemas(connection).await?;
+    match name {
+        None => schemas.retain(|schema| !schema.is_system),
+        Some(name) => {
+            schemas.retain(|schema| schema.name == name);
+            if schemas.is_empty() {
+                return Err(AdminError::NotFound(format!(
+                    "There is no schema \"{name}\"."
+                )));
+            }
+        }
+    }
+    Ok(schemas)
+}
+
 /// Lists relations, functions, sequences and types of one schema, system schemas included.
 ///
 /// # Errors

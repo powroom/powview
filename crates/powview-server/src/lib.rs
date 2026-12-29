@@ -14,6 +14,7 @@ use tower_http::trace::TraceLayer;
 
 pub mod cli;
 pub mod http;
+mod mcp;
 mod openapi;
 mod routes;
 pub mod serve;
@@ -68,13 +69,13 @@ fn upload_routes() -> Router<ApiState> {
         .route_layer(http::util::cross_site_check())
 }
 
-/// The MCP endpoint. It has its own group: it has no browser session and no
-/// cross-site check, and it answers its own JSON-RPC errors.
-fn mcp_routes() -> Router<ApiState> {
+/// The MCP endpoint. It has its own group: it has no browser session, and the SDK answers with
+/// JSON-RPC errors and limits the body itself. The protocol asks for the check of the origin.
+fn mcp_routes(state: &ApiState) -> Router<ApiState> {
     Router::new()
-        .merge(routes::mcp::router())
+        .merge(routes::mcp::router(state))
         .method_not_allowed_fallback(http::error::method_not_allowed_fallback)
-        .layer(DefaultBodyLimit::max(http::util::MAX_BODY_BYTES))
+        .route_layer(http::util::cross_site_check())
 }
 
 /// The system routes: the liveness probe and the OpenAPI document. They share
@@ -102,7 +103,7 @@ pub fn build_router_with_files<E: RustEmbed + 'static>(state: ApiState) -> Route
         .merge(system_routes())
         .merge(upload_routes())
         .merge(json_api_routes())
-        .merge(mcp_routes())
+        .merge(mcp_routes(&state))
         // A request body that stands still ends after the idle limit, see `request_body`.
         .layer(RequestBodyTimeoutLayer::new(
             http::request_body::BODY_IDLE_LIMIT,

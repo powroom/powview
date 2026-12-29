@@ -269,16 +269,14 @@ async fn run_statement(
 }
 
 /// The rows that a statement changed or returned: the count of its command tag. A command without
-/// a count, such as `SHOW`, counts the rows it returned, when it has columns. `None` when the rows
-/// were cut off, because the command is not known until its end.
+/// a count, such as `SHOW`, counts the rows it returned, when it has columns. `None` when the
+/// statement stopped before its end, because its tag comes at the end.
 pub(crate) fn row_count(answer: &Answer) -> Option<u64> {
-    if answer.truncated {
-        return None;
-    }
     answer.count().or_else(|| {
         answer
             .columns
             .as_ref()
+            .filter(|_| !answer.truncated)
             .map(|_| u64::try_from(answer.rows.len()).expect("a row count fits in a u64"))
     })
 }

@@ -35,6 +35,7 @@ export function SaveQueryDialog({
 }) {
   const [name, setName] = useState('')
   const [everywhere, setEverywhere] = useState(false)
+  const [check, setCheck] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const create = useCreateSavedQuery()
 
@@ -45,6 +46,7 @@ export function SaveQueryDialog({
     if (open) {
       setName(suggestSavedName(sql))
       setEverywhere(false)
+      setCheck(false)
       setError(null)
     }
   }
@@ -62,6 +64,7 @@ export function SaveQueryDialog({
         sql,
         connectionId: scopeConnectionId,
         database,
+        check,
       })
       onSaved(query)
       onOpenChange(false)
@@ -98,6 +101,15 @@ export function SaveQueryDialog({
               </div>
               <FieldDescription>
                 {everywhere ? 'Listed on every connection in pow/view.' : 'Listed only on this connection.'}
+              </FieldDescription>
+            </Field>
+            <Field>
+              <div className="flex w-full items-center justify-between gap-4">
+                <FieldLabel htmlFor="saved-query-check">Check: this query should return no rows</FieldLabel>
+                <Switch checked={check} id="saved-query-check" onCheckedChange={setCheck} />
+              </div>
+              <FieldDescription>
+                AI agents can run all checks of a connection and report the ones that find something.
               </FieldDescription>
             </Field>
           </DialogPanel>

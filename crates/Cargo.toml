@@ -6,7 +6,7 @@ members = ["powview-core", "powview-server"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.12"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
@@ -75,6 +75,14 @@ subtle = "2.6.1"
 
 # SSH tunnels
 russh = "0.67.1"
+
+# MCP: the official SDK. Without its default features it leaves out `chrono` and the skill digests.
+rmcp = { version = "3.17.0", default-features = false, features = [
+  "macros",
+  "server",
+  "transport-streamable-http-server",
+] }
+schemars = "1.2.3"
 
 # CLI and its HTTP client
 clap = { version = "4.6.10", features = ["derive"] }

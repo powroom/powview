@@ -13,6 +13,7 @@ use powview_core::config::{
 };
 use powview_core::connections::pool::PoolRegistry;
 use powview_core::connections::store::ConnectionStore;
+use powview_core::saved::baselines::Baselines;
 use powview_core::saved::queries::SavedQueries;
 use powview_core::saved::views::SavedViews;
 use powview_core::transfer::jobs::{JobStore, JobStoreError, JobStoreOptions};
@@ -185,6 +186,7 @@ pub struct ApiState {
     connections: ConnectionStore,
     saved_queries: SavedQueries,
     saved_views: SavedViews,
+    baselines: Baselines,
     pools: Arc<PoolRegistry>,
     executions: super::executions::ExecutionRegistry,
     jobs: JobStore,
@@ -231,6 +233,7 @@ impl ApiState {
         let connections = ConnectionStore::new(config.data.clone());
         let saved_queries = SavedQueries::new(config.data.data_dir());
         let saved_views = SavedViews::new(config.data.data_dir());
+        let baselines = Baselines::new(config.data.data_dir());
         let pools = Arc::new(PoolRegistry::new(connections.clone()));
         // Opening the store marks the jobs a previous process left running as
         // interrupted, so it runs before the first request.
@@ -244,6 +247,7 @@ impl ApiState {
             connections,
             saved_queries,
             saved_views,
+            baselines,
             pools,
             executions: super::executions::ExecutionRegistry::new(),
             jobs,
@@ -281,6 +285,11 @@ impl ApiState {
     /// The saved table views. Every read and change of `saved-views.json` goes through it.
     pub fn saved_views(&self) -> &SavedViews {
         &self.saved_views
+    }
+
+    /// The saved baselines of the query statistics. Every read and save goes through it.
+    pub fn baselines(&self) -> &Baselines {
+        &self.baselines
     }
 
     /// The pool and tunnel registry.

@@ -177,21 +177,28 @@ async fn answers_of_the_wrong_shape_and_a_path_prefix() {
 
 #[tokio::test]
 async fn mcp_bridge_passes_lines_through() {
+    // The SDK reads request ids up to i64::MAX. A larger id is refused by the server, so the id here
+    // is the largest that it reads, and still too large for an f64.
     let server = Server::start("mcp").await;
     let cli = server.cli();
     let lines = concat!(
-        "{\"jsonrpc\":\"2.0\",\"id\":12345678901234567890,\"method\":\"ping\"}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775807,\"method\":\"ping\"}\n",
         "not json\n",
         "\n",
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n",
     );
-    cli.run_stdin(&["mcp"], lines.as_bytes())
-        .await
-        .expect(
-            0,
-            "{\"jsonrpc\":\"2.0\",\"id\":12345678901234567890,\"result\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n",
-            "",
-        );
+    let run = cli.run_stdin(&["mcp"], lines.as_bytes()).await;
+    assert_eq!(run.code, Some(0), "stderr: {:?}", run.stderr);
+    assert_eq!(run.stderr, "");
+    // The bridge reads the next line while the ping runs, so the two lines may come in either order.
+    let mut printed: Vec<&str> = run.stdout.lines().collect();
+    printed.sort_unstable();
+    let mut expected = [
+        "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775807,\"result\":{}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}",
+    ];
+    expected.sort_unstable();
+    assert_eq!(printed, expected);
 }
 
 #[tokio::test]

@@ -1,17 +1,21 @@
-//! The transport of `/mcp`: the credentials, the HTTP method, the bodies that are not JSON-RPC,
-//! batches and the protocol version header.
+//! The transport of `/mcp`: the credentials, the HTTP method, the headers and the bodies that are
+//! not one JSON-RPC message.
 
 use super::*;
 
-#[tokio::test]
-async fn transport_and_auth() {
-    let dir = TestDir::new("transport");
-    let (reader_state, world) = seed_world(&dir).await;
-    let state = &reader_state;
+/// A request that every version before 2026-07-28 answers.
+const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+/// What a client accepts.
+const ACCEPT: (&str, &str) = ("accept", "application/json, text/event-stream");
 
-    // GET and DELETE are 405 with an Allow header.
+#[tokio::test]
+async fn only_post_with_a_token_or_the_local_key_is_answered() {
+    let dir = TestDir::new("transport");
+    let (state, world) = seed_world(&dir).await;
+
+    // The server keeps no session, so there is no stream to open and no session to end.
     for method in [Method::GET, Method::DELETE] {
-        let (status, headers, _) = send(state, method.clone(), "/mcp", &[], None).await;
+        let (status, headers, _) = send(&state, method.clone(), "/mcp", &[], None).await;
         assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
         assert_eq!(
             headers
@@ -22,15 +26,7 @@ async fn transport_and_auth() {
         );
     }
 
-    // No credentials is 401 with a Bearer challenge.
-    let (status, headers, body) = rpc(
-        state,
-        r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
-        None,
-        None,
-        None,
-    )
-    .await;
+    let (status, headers, body) = rpc(&state, PING, None, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         headers
@@ -38,171 +34,173 @@ async fn transport_and_auth() {
             .and_then(|value| value.to_str().ok()),
         Some("Bearer")
     );
-    let unauthed = json_body(&body);
-    assert_eq!(unauthed["error"]["code"], "unauthenticated");
+    assert_eq!(json_body(&body)["error"]["code"], "unauthenticated");
+    let (status, _, _) = rpc(&state, PING, Some("powview_nope"), None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // A browser session of a signed-in user does not authenticate MCP.
-    let cookie = login(state, "admin", PASSWORD).await;
-    let (status, _, body) = post(
-        state,
-        r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
-        &[("cookie", &cookie)],
-    )
-    .await;
+    // The session of a signed-in user is not a credential here.
+    let cookie = login(&state, "admin", PASSWORD).await;
+    let (status, _, body) = post(&state, PING, &[ACCEPT, ("cookie", &cookie)]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{}", text_body(&body));
 
-    // An invalid token is 401.
-    let (status, _, _) = rpc(
-        state,
-        r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
-        Some("powview_nope"),
-        None,
-        None,
-    )
-    .await;
+    // The credentials are checked before the message.
+    let (status, _, _) = post(&state, "{not json", &[ACCEPT]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // A parse error is JSON-RPC -32700 with HTTP 400.
-    let (status, _, body) = rpc(state, "{not json", Some(&world.reader), None, None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let parsed = json_body(&body);
-    assert_eq!(parsed["error"]["code"], -32700);
-    assert_eq!(parsed["id"], Value::Null);
-
-    // A message without jsonrpc 2.0 is -32600 and keeps its id.
-    let (status, _, body) = rpc(
-        state,
-        r#"{"id":7,"method":"ping"}"#,
-        Some(&world.reader),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let kept = json_body(&body);
-    assert_eq!(kept["id"], 7);
-    assert_eq!(kept["error"]["code"], -32600);
-}
-
-#[tokio::test]
-async fn bodies_that_are_not_utf8_json_or_start_with_a_byte_order_mark_are_parse_errors() {
-    let dir = TestDir::new("bytes");
-    let (state, world) = seed_world(&dir).await;
-    let token = world.reader.as_str();
-    let valid = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
-
-    let mut not_utf8_in_string =
-        br#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":""#.to_vec();
-    not_utf8_in_string.extend_from_slice(b"\xff\xfe");
-    not_utf8_in_string.extend_from_slice(br#""}}"#);
-    let mut not_utf8_outside = valid.as_bytes().to_vec();
-    not_utf8_outside.push(0xff);
-    let bom_then_object = format!("\u{feff}{valid}");
-    let bom_then_batch = format!("\u{feff}[{valid}]");
-
-    for body in [
-        not_utf8_in_string,
-        not_utf8_outside,
-        bom_then_object.into_bytes(),
-        bom_then_batch.into_bytes(),
+    for (token, key) in [
+        (Some(world.reader.as_str()), None),
+        (None, Some(world.key.as_str())),
     ] {
-        let (status, _, bytes) = post_bytes(&state, &body, token, &[]).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
-        let parsed = json_body(&bytes);
-        assert_eq!(parsed["error"]["code"], -32700, "{body:?}");
-        assert_eq!(parsed["id"], Value::Null, "{body:?}");
-    }
-
-    // Leading JSON white space before the message is fine.
-    let (status, _, _) = post_bytes(&state, format!(" \r\n\t{valid}").as_bytes(), token, &[]).await;
-    assert_eq!(status, StatusCode::OK);
-}
-
-#[tokio::test]
-async fn batches_depend_on_the_protocol_version() {
-    let dir = TestDir::new("batches");
-    let (state, world) = seed_world(&dir).await;
-    let token = world.reader.as_str();
-    let batch =
-        br#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#;
-    let header = |version: &'static str| [("mcp-protocol-version", version)];
-
-    // Without the header the version is 2025-03-26, which allows batches.
-    let (status, _, bytes) = post_bytes(&state, batch, token, &[]).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json_body(&bytes).as_array().expect("array").len(), 2);
-
-    // 2025-03-26 allows batches; the replies come back in order.
-    let (status, _, bytes) = post_bytes(&state, batch, token, &header("2025-03-26")).await;
-    assert_eq!(status, StatusCode::OK);
-    let replies = json_body(&bytes);
-    assert_eq!(replies[0]["id"], 1);
-    assert_eq!(replies[1]["id"], 2);
-
-    // 2025-06-18 and 2024-11-05 have no batches: the body must be one message.
-    for version in ["2025-06-18", "2024-11-05"] {
-        let (status, _, bytes) = post_bytes(&state, batch, token, &header(version)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{version}");
-        let refused = json_body(&bytes);
-        assert_eq!(refused["error"]["code"], -32600, "{version}");
-        assert_eq!(refused["id"], Value::Null, "{version}");
-    }
-
-    // An empty batch is an invalid request, and a batch of notifications is 202.
-    let (status, _, _) = post_bytes(&state, b"[]", token, &[]).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _, body) = post_bytes(
-        &state,
-        br#"[{"jsonrpc":"2.0","method":"notifications/initialized"}]"#,
-        token,
-        &[],
-    )
-    .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    assert!(body.is_empty());
-
-    // One message is accepted in every version.
-    for version in ["2024-11-05", "2025-03-26", "2025-06-18"] {
-        let (status, _, bytes) = post_bytes(
-            &state,
-            br#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#,
-            token,
-            &header(version),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{version}");
-        assert_eq!(json_body(&bytes)["id"], 3, "{version}");
+        let (status, _, _) = rpc(&state, PING, token, None, key).await;
+        assert_eq!(status, StatusCode::OK);
     }
 }
 
 #[tokio::test]
-async fn the_protocol_version_header_must_name_a_supported_version() {
-    let dir = TestDir::new("header");
+async fn a_request_from_another_site_is_refused() {
+    let dir = TestDir::new("origin");
+    let (state, world) = seed_world(&dir).await;
+    for origin in ["https://evil.example", "null"] {
+        let headers = [ACCEPT, ("origin", origin)];
+        let (status, _, bytes) = post_bytes(&state, PING.as_bytes(), &world.reader, &headers).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{origin}");
+        assert_eq!(
+            json_body(&bytes)["error"]["code"],
+            "cross_origin",
+            "{origin}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_body_that_is_not_one_message_is_refused() {
+    let dir = TestDir::new("bodies");
     let (state, world) = seed_world(&dir).await;
     let token = world.reader.as_str();
-    let ping = br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
-    for version in ["2024-11-05", "2025-03-26", "2025-06-18"] {
-        let (status, _, _) =
-            post_bytes(&state, ping, token, &[("mcp-protocol-version", version)]).await;
-        assert_eq!(status, StatusCode::OK, "{version}");
-    }
-
-    for refused in [
-        vec!["1999-01-01"],
-        vec![""],
-        vec!["2025-06-18", "2025-06-18"],
+    let mut not_utf8 = PING.as_bytes().to_vec();
+    not_utf8.push(0xff);
+    let byte_order_mark = format!("\u{feff}{PING}");
+    let batch = format!("[{PING}]");
+    let array_params =
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":["list_connections"]}"#;
+    for (body, code, id) in [
+        (b"{not json".as_slice(), -32700, None),
+        (&not_utf8, -32700, None),
+        (byte_order_mark.as_bytes(), -32700, None),
+        // Only 2025-03-26 had batches, and the newest versions have none.
+        (batch.as_bytes(), -32600, None),
+        (b"[]", -32600, None),
+        (br#"{"id":7,"method":"ping"}"#, -32600, Some(7)),
+        (array_params.as_bytes(), -32600, Some(6)),
+        // The server asks the client nothing, so there is no answer to accept.
+        (br#"{"jsonrpc":"2.0","id":1,"result":{}}"#, -32600, None),
     ] {
-        let headers: Vec<(&str, &str)> = refused
-            .iter()
-            .map(|version| ("mcp-protocol-version", *version))
-            .collect();
-        let (status, _, bytes) = post_bytes(&state, ping, token, &headers).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused:?}");
-        assert_eq!(json_body(&bytes)["error"]["code"], -32600, "{refused:?}");
+        let (status, _, bytes) = post_bytes(&state, body, token, &[ACCEPT]).await;
+        let shown = String::from_utf8_lossy(body);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{shown}");
+        let answer = json_body(&bytes);
+        assert_eq!(answer["error"]["code"], code, "{shown}: {answer}");
+        assert_eq!(answer.get("id").and_then(Value::as_i64), id, "{shown}");
     }
 
-    // The credentials are checked first.
-    let (status, _, _) = post(&state, ping, &[("mcp-protocol-version", "1999-01-01")]).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let spaced = format!(" \r\n\t{PING}");
+    let (status, _, _) = post_bytes(&state, spaced.as_bytes(), token, &[ACCEPT]).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let large = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping",
+        "params": { "text": "x".repeat(1024 * 1024) } });
+    let (status, _, _) = post_bytes(&state, large.to_string().as_bytes(), token, &[ACCEPT]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn the_headers_must_name_json_and_a_known_version() {
+    let dir = TestDir::new("headers");
+    let (state, world) = seed_world(&dir).await;
+    let bearer = format!("Bearer {}", world.reader);
+    let authorization = ("authorization", bearer.as_str());
+    let json = ("content-type", "application/json");
+    let version = |version| ("mcp-protocol-version", version);
+    for (headers, expected) in [
+        (vec![json, ACCEPT], StatusCode::OK),
+        (vec![json, ACCEPT, version("2025-06-18")], StatusCode::OK),
+        (
+            vec![json, ACCEPT, version("1999-01-01")],
+            StatusCode::BAD_REQUEST,
+        ),
+        (vec![json, ACCEPT, version("")], StatusCode::BAD_REQUEST),
+        (vec![json], StatusCode::NOT_ACCEPTABLE),
+        (
+            vec![json, ("accept", "application/json")],
+            StatusCode::NOT_ACCEPTABLE,
+        ),
+        (
+            vec![("content-type", "text/plain"), ACCEPT],
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+    ] {
+        let mut all = vec![authorization];
+        all.extend(&headers);
+        let (status, _, bytes) = send(&state, Method::POST, "/mcp", &all, Some(PING)).await;
+        assert_eq!(status, expected, "{headers:?}: {}", text_body(&bytes));
+    }
+}
+
+#[tokio::test]
+async fn the_headers_of_a_2026_07_28_request_must_match_its_body() {
+    let dir = TestDir::new("standard-headers");
+    let (state, world) = seed_world(&dir).await;
+    let body = |version: &str| {
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "list_connections",
+            "arguments": {},
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientCapabilities": {},
+            },
+        }})
+        .to_string()
+    };
+    let version = ("mcp-protocol-version", VERSION);
+    let method = ("mcp-method", "tools/call");
+    let name = ("mcp-name", "list_connections");
+    let encoded = ("mcp-name", "=?base64?bGlzdF9jb25uZWN0aW9ucw==?=");
+    for headers in [[version, method, name], [version, method, encoded]] {
+        let mut all = vec![ACCEPT];
+        all.extend(headers);
+        let (status, _, bytes) =
+            post_bytes(&state, body(VERSION).as_bytes(), &world.reader, &all).await;
+        assert_eq!(status, StatusCode::OK, "{headers:?}");
+        let answer = json_body(&bytes);
+        assert!(text_of(ok_result(&answer)).starts_with("2 connections\n"));
+    }
+    for headers in [
+        vec![version, name],
+        vec![version, method],
+        vec![version, ("mcp-method", "tools/list"), name],
+        vec![version, method, ("mcp-name", "run_query")],
+        vec![("mcp-protocol-version", "2025-11-25"), method, name],
+    ] {
+        let mut all = vec![ACCEPT];
+        all.extend(&headers);
+        let (status, _, bytes) =
+            post_bytes(&state, body(VERSION).as_bytes(), &world.reader, &all).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{headers:?}");
+        assert_eq!(json_body(&bytes)["error"]["code"], -32020, "{headers:?}");
+    }
+
+    // A version that does not exist yet is refused with the ones that do.
+    let all = [ACCEPT, ("mcp-protocol-version", "2027-01-01"), method, name];
+    let (status, _, bytes) =
+        post_bytes(&state, body("2027-01-01").as_bytes(), &world.reader, &all).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let answer = json_body(&bytes);
+    assert_eq!(answer["error"]["code"], -32022, "{answer}");
+    assert!(
+        answer["error"]["data"]["supported"]
+            .as_array()
+            .is_some_and(|versions| versions.contains(&json!(VERSION))),
+        "{answer}"
+    );
 }
