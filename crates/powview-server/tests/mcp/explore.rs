@@ -316,23 +316,25 @@ async fn list_saved_queries_lists_names_and_shows_one_in_full() {
 
     let text = live.text("list_saved_queries", json!({})).await;
     assert!(text.starts_with("4 saved queries\n"), "{text}");
-    assert!(
-        text.contains(&format!(
+    // The queries can be saved in the same millisecond. Then their random ids decide the order.
+    let listed = data_lines(&text);
+    for line in [
+        format!(
             "Daily sales (id {}): SELECT 1 (database reports, check)",
             daily.id
-        )),
-        "{text}"
-    );
+        ),
+        format!("Daily sales (id {}): SELECT 2", other.id),
+        "Mine: SELECT 3 (check)".to_owned(),
+    ] {
+        assert!(listed.contains(&line.as_str()), "{line} in {text}");
+    }
     assert!(
-        text.contains(&format!("Daily sales (id {}): SELECT 2\n", other.id)),
+        listed.iter().any(|line| {
+            line.starts_with("Long: SELECT 1; SELECT 2 FROM t WHERE x = 'aaaa")
+                && line.ends_with('…')
+        }),
         "{text}"
     );
-    assert!(
-        text.contains("\nLong: SELECT 1; SELECT 2 FROM t WHERE x = 'aaaa"),
-        "{text}"
-    );
-    assert!(text.contains("…\n"), "{text}");
-    assert!(text.contains("\nMine: SELECT 3 (check)\n"), "{text}");
 
     let message = live
         .failure("list_saved_queries", json!({ "name": "Daily sales" }))

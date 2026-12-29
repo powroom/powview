@@ -17,11 +17,16 @@ async fn each_token_sees_and_does_only_what_it_may() {
     .await;
     let text = text_of(ok_result(&body));
     assert!(!text.contains(SECRET), "a stored secret is listed: {text}");
+    // The newest comes first, but both can be created in the same millisecond.
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines[1..].sort_unstable();
     assert_eq!(
-        text,
-        "2 connections\n\
-         Read only: read, database shop on 127.0.0.1:1 as demo\n\
-         Writable: read, database shop on 127.0.0.1:1 as demo"
+        lines,
+        [
+            "2 connections",
+            "Read only: read, database shop on 127.0.0.1:1 as demo",
+            "Writable: read, database shop on 127.0.0.1:1 as demo",
+        ]
     );
 
     // A token with no access sees an empty list.
